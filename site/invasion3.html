@@ -434,6 +434,23 @@ p.voice{color:var(--bad);font-family:var(--mono);font-size:12px}
 .hsite.can{animation:sitec 1.6s infinite}@keyframes sitec{50%{filter:drop-shadow(0 0 6px currentColor)}}
 .hsite b{position:absolute;right:-5px;bottom:-5px;min-width:14px;height:14px;border-radius:7px;background:currentColor;color:#1c1b18;font:700 9px var(--mono);display:flex;align-items:center;justify-content:center;padding:0 3px}
 .hsite b{color:#1c1b18}
+/* no-scroll panels */
+#hsheet{height:auto!important;max-height:calc(100% - 132px)}
+#hsheet #panel,#hsheet #hsLane{flex:0 1 auto!important;min-height:0}
+#hsheet.full{height:auto!important}
+.modal.info #sheet{max-height:calc(100% - 120px)!important;padding-top:10px!important}
+.modal.info #sheet .lg{padding:3px 0!important;font-size:12px!important}
+.modal.info #sheet h2{font-size:19px!important;margin:2px 0 4px!important}
+.hstabs.mt button{flex:1 0 22%!important}
+.sw2{display:flex;gap:4px;margin-bottom:5px}.sw2 button{flex:1;font:600 9.5px var(--mono);letter-spacing:.08em;padding:4px 0;border-radius:7px;border:1px solid var(--ln);color:var(--mu);background:var(--p2)}
+.sw2 button.on{background:var(--ac);border-color:var(--ac);color:#1c1b18}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.hc{text-align:left;padding:0;min-width:0}.hc>div{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+.hc b{font-size:11.5px;font-weight:600}.hc span{font:600 11.5px var(--mono)}.hc span em{font-style:normal;font-size:9.5px;margin-left:2px}
+.hc i{display:block;font:normal 8.5px/1.3 var(--mono);color:var(--mu);margin-top:2px;white-space:normal}
+#ready .rb{position:relative}#ready .rb em{position:absolute;top:-2px;bottom:-2px;width:2px;background:#e8e2d6}
+#hsheet.full{max-height:calc(100% - 112px)!important}
+.sus{padding:3px 0!important}.sus .ms2{display:none!important}
 </style>
 <link rel="stylesheet" href="invasion-assets/command-v1/graphics.css?v=2">
 </head>
@@ -1334,8 +1351,8 @@ function sil(id,on,px=40){const c=on?'#c0533f':'#6f6a5f';const body=on||id==='?'
 function suspectSheet(){
   const Sx=suspects(G);const beaten=G.camp?((campLoad()||{}).beaten||[]):[];
   sheet('Intel','Who is coming?',SPECIES.map(x=>{const v=Sx[x.id],b=beaten.includes(x.id);
-    return `<div class="sus${b?' gone':''}">${sil(x.id,b,34)}<div><div class="lt"><b>${x.code}</b><span>${b?`beaten · ${x.n}`:G.camp&&x.id==='aud'&&!v?'final chapter':Math.round(v*100)+'%'}</span></div><div class="mb2"><i style="width:${v*100}%"></i></div><span class="ms2">${x.spec}</span></div></div>`}).join('')+
-   `<div class="lbl" style="margin-top:8px">Clues (${G.clues.length}) · reliability ${Math.round(clueAcc(G)*100)}%</div>`+(G.clues.map(c=>`<div class="logl"><span class="y">Y${String(c.y).padStart(3,'0')}</span>${c.txt} <span class="mut">→ ${SPB[c.sp].code} ${Math.round(c.acc*100)}%</span></div>`).join('')||'<div class="hint">No clues yet. The first arrives in Year 8.</div>')+
+    return `<div class="sus${b?' gone':''}">${sil(x.id,b,26)}<div><div class="lt"><b>${x.code}</b><span>${b?`beaten · ${x.n}`:G.camp&&x.id==='aud'&&!v?'final chapter':Math.round(v*100)+'%'}</span></div><div class="mb2"><i style="width:${v*100}%"></i></div><span class="ms2">${x.spec}</span></div></div>`}).join('')+
+   `<div class="lbl" style="margin-top:8px">Clues (${G.clues.length}) · reliability ${Math.round(clueAcc(G)*100)}%</div>`+(G.clues.slice(0,3).map(c=>`<div class="logl"><span class="y">Y${String(c.y).padStart(3,'0')}</span>${c.txt} <span class="mut">→ ${SPB[c.sp].code} ${Math.round(c.acc*100)}%</span></div>`).join('')+(G.clues.length>3?`<div class="hint">+${G.clues.length-3} earlier clues in the log</div>`:'')||'<div class="hint">No clues yet. The first arrives in Year 8.</div>')+
    why('Signal Analysis makes clues more reliable (50% / 65% / 80% by level). At Year 100 you can name the enemy: right means +10% in their lanes.'),'suspects');
 }
 function evQueue(e,lab){if(modalOpen()||G.mq){(G.evq=G.evq||[]).push([e,lab])}else showEvent(e,lab)}
@@ -1482,12 +1499,13 @@ function nextBuys(area,ec){const sci=brLevels(G,'sci',99);
     return `<div class="xl"><b>${d.n}</b><span>${lv}</span><span>${m}${ms?` · <i>${ms}</i>`:''}</span></div>`}).join('')+`</div>`}
 function comboBox(){return `<div class="box tight xbox"><div class="lbl" style="color:var(--ac)">Combos · program + project</div>`+COMBOS.map(c=>{const on=combosOn(G).includes(c),u=G.uses[c.p]||0,has=G.owned.has(c.n);
   return lg(`${on?'✓':'·'} ${DIRS.find(d=>d.id===c.p).n} LV ${c.lv} + ${NB[c.n].n}`,on?`<span class="pos">${c.fx}</span>`:`<span class="mut">${u>=c.lv?'':`LV ${u}/${c.lv}`}${u<c.lv&&!has?' · ':''}${has?'':'build it'}</span>`)}).join('')+`</div>`}
-function ecoCalc(ec){return `<div class="box tight xbox" data-tap="effort"><div class="lbl" style="color:var(--ac)">How this year's numbers are made ›</div>
-  <div class="xc">Effort = ${ec.workforce.toFixed(2)}bn workers × Industry ${Math.round(G.I)} × 0.011 × Stability ×${ec.stabM.toFixed(2)} × programs ×${G.dr.effM.toFixed(2)} = <b>${ec.gross.toFixed(2)}</b> − upkeep ${ec.upkeep.toFixed(2)} = <b class="pos">${sgn(ec.net,2)}/yr</b></div>
-  <div class="xc">Research = (Knowledge ${Math.round(G.K)} × 0.035 × √(Pop ${G.P.toFixed(1)}/8) = ${kRes(G).toFixed(2)} + labs ${ec.labs.toFixed(2)}) × University ×${G.dr.resM.toFixed(2)} = <b class="rp">${sgn(ec.rp,2)}/yr</b></div></div>`}
-function socCalc(){const d=traitorDrift(G);return `<div class="box tight xbox" data-tap="m:T"><div class="lbl" style="color:var(--ac)">What is moving your society ›</div>
-  <div class="xc">Stability moves 2% a year toward its target <b>${Math.round(G.dr.Seq)}</b> (50 + Welfare + Family${G.R<30?', −0.5 while Resolve < 30':''}): now ${Math.round(G.S)}, so <b class="${G.dr.Seq>=G.S?'pos':'neg'}">${sgn((G.dr.Seq-G.S)*.02,2)}/yr</b>.</div>
-  <div class="xc">Traitors drift <b class="${d.tot<=0?'pos':'neg'}">${sgn(d.tot,2)}/yr</b>: base and signal ${sgn(d.base+d.sig,2)}, loyalty ${sgn(d.dis,2)}, Unity and Resolve ${sgn(d.uni,2)}, Security ${sgn(d.sec,2)}${d.unk?`, unexplained ${sgn(d.unk,2)}`:''}.${G.T>30?' <span class="neg">Above 30: sabotage risk and leaks.</span>':''}</div></div>`}
+function popCalc(ec){const base=.004,fam=G.dr.pop-base;return `<div class="box tight xbox"><div class="lbl" style="color:var(--ac)">How population grows</div><div class="xc">(base 0.40% + Family ${(fam*100).toFixed(2)}%) × Stability ${Math.round(G.S)}/50 + Xenobiology ${(.1*sz(G,'S2')).toFixed(2)}% × room (1 − ${G.P.toFixed(1)}/50) = <b>${(ec.gRate*100).toFixed(2)}%</b> × ${G.P.toFixed(2)}bn = <b class="pos">${sgn(ec.growth,2)}bn/yr</b></div><div class="xc">Workers ${ec.workforce.toFixed(2)}bn make Effort · military-able ${ec.able.toFixed(2)}bn (${Math.round(ec.ablePct*100)}%) · trained ${ec.trained.toFixed(2)}bn · crewing ${ec.crewUsed.toFixed(2)}bn</div></div>`}
+function ecoCalc(ec,k){return `<div class="box tight xbox" data-tap="effort"><div class="lbl" style="color:var(--ac)">How this year's numbers are made ›</div>
+  ${k==='RP'?'':`<div class="xc">Effort = ${ec.workforce.toFixed(2)}bn workers × Industry ${Math.round(G.I)} × 0.011 × Stability ×${ec.stabM.toFixed(2)} × programs ×${G.dr.effM.toFixed(2)} = <b>${ec.gross.toFixed(2)}</b> − upkeep ${ec.upkeep.toFixed(2)} = <b class="pos">${sgn(ec.net,2)}/yr</b></div>`}
+  ${k==='E'?'':`<div class="xc">Research = (Knowledge ${Math.round(G.K)} × 0.035 × √(Pop ${G.P.toFixed(1)}/8) = ${kRes(G).toFixed(2)} + labs ${ec.labs.toFixed(2)}) × University ×${G.dr.resM.toFixed(2)} = <b class="rp">${sgn(ec.rp,2)}/yr</b></div>`}</div>`}
+function socCalc(k){const d=traitorDrift(G);return `<div class="box tight xbox"><div class="lbl" style="color:var(--ac)">What is moving it</div>
+  ${k==='T'?'':`<div class="xc">Stability moves 2% a year toward its target <b>${Math.round(G.dr.Seq)}</b> (50 + Welfare + Family${G.R<30?', −0.5 while Resolve < 30':''}): now ${Math.round(G.S)}, so <b class="${G.dr.Seq>=G.S?'pos':'neg'}">${sgn((G.dr.Seq-G.S)*.02,2)}/yr</b>.</div>`}
+  ${k==='S'?'':`<div class="xc">Traitors drift <b class="${d.tot<=0?'pos':'neg'}">${sgn(d.tot,2)}/yr</b>: base and signal ${sgn(d.base+d.sig,2)}, loyalty ${sgn(d.dis,2)}, Unity and Resolve ${sgn(d.uni,2)}, Security ${sgn(d.sec,2)}${d.unk?`, unexplained ${sgn(d.unk,2)}`:''}.${G.T>30?' <span class="neg">Above 30: sabotage risk and leaks.</span>':''}</div>`}</div>`}
 function rEco(P,ec){
   P.innerHTML=pmodeBar()+DIRS.filter(d=>d.area==='eco').map(d=>slimRow(d)).join('')+`<div class="box tight" data-tap="effort"><div class="lbl">Upkeep · −${ec.upkeep.toFixed(2)}/yr</div>`+(ec.ups.length?ec.ups.slice().sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,u])=>lg(n,`<span class="neg">−${u.toFixed(2)}</span>`)).join('')+(ec.ups.length>3?`<div class="lg2">+${ec.ups.length-3} more ›</div>`:''):lg('Nothing built yet','<span class="mut">0</span>'))+`</div>`;
   if(G.hs)P.insertAdjacentHTML('beforeend',ecoCalc(ec)+forecastBox(['E','RP','P','I','K'])+nextBuys('eco',ec));
@@ -1666,9 +1684,10 @@ function meterSheet(k){
   if(k==='T'){const cd=G.purgeY!=null?Math.max(0,G.purgeY+PURGE_CD-G.year):0;
     sheet('Meter',`Traitors ${Math.round(G.T)}`,`<div class="trend">${sgn(d.tot,2)}/yr</div>`+why('In battle they add ×0.8 to their Traitors in the Inside lane; above 20 they fight on their own (×1.2) even if the enemy brought none.')+`<div class="lbl pos" style="margin-top:8px">Bring it down</div>`+iniRow('uni',`−0.06/yr each, plus −0.02/yr per Resolve above 50 (now ${sgn(d.uni,2)})`)+iniRow('sec','−10 · −0.25/yr · Stability −2')+(G.T>=25?`<div class="ini"><div><b>Purge</b><span>−40% · Stability −6 · Resolve −3</span></div><button data-purge="1" ${purgeReady()&&G.E>=25?'':'disabled'}>${cd?`in ${cd} yrs`:'25 E'}</button></div>`:dragRow('Purge','available at 25 Traitors',false))+linkRow('Counter-AI Network','stops the signal · −0.10/yr','prj:sci:S3')+`<div class="lbl neg" style="margin-top:8px">Pushing it up</div>`+dragRow('Base','+0.30/yr')+dragRow('Signal (Knowledge × 0.005)',sgn(d.sig,2)+'/yr',d.sig>0)+dragRow('Low Stability and Resolve',sgn(Math.max(0,d.dis),2)+'/yr',d.dis>0)+dragRow(`Research Grants ×${u.res||0}`,'+2 each, once',!!u.res)+(d.dif?dragRow('Difficulty',sgn(d.dif,2)+'/yr'):'')+(d.unk?dragRow('Unexplained: something is pulling them',sgn(d.unk,2)+'/yr'):''),'m:T');return}
 }
+function closeInfo(){const m=$('#modal');m.classList.add('hidden')}
 function tapSheet(key){
   if(!G||screen!=='game')return;const ec=econ(G);const [kind,arg]=key.split(':');
-  if(kind==='m'){meterSheet(arg);return}
+  if(kind==='m'){if(typeof MKEYS!=='undefined'&&MKEYS[arg]){closeInfo();openSheet('m:'+arg);return}meterSheet(arg);return}
   if(kind==='prog'){const d=DIRS.find(x=>x.id===arg),u=G.uses[arg]||0,mk=pmk(G,arg),U=UPN[arg];
     sheet('Program',d.n,box(U.lv.map((n,i)=>lg(`LV ${i+1} · ${n}`,i<u?'<span class="pos">done</span>':i===u?`${progCost(d)} E`:'',i<u?'':'mut')).join('')+U.mk.map((n,i)=>lg(`Mk ${MK[i+1]} · ${n}<br><span class="mut" style="font-size:10px">${['needs any Science project','removes downside · Science projects LV 3+','needs the '+NB[U.link].n][i]}</span>`,i<mk?'<span class="pos">done</span>':`${mkCost(G,i)} R · ×${MKM[i+1]}`)).join(''))+
       (mkReq(d)&&mkReq(d)!=='max'?`<div class="hint neg" style="margin-top:8px">🔒 Next Mk ${mkReq(d)}.</div>`+linkRow('Open Projects › Science','build or level up a Science project',`prj:sci:${pmk(G,arg)===2?UPN[arg].link:'S1'}`):'')+(comboFor(arg).length?`<div class="lbl" style="margin-top:8px;color:var(--ac)">Combos</div>`+comboFor(arg).map(c=>lg(`⚭ LV ${c.lv} + ${NB[c.n].n}`,`${c.fx}${combosOn(G).includes(c)?' ✓':''}`)).join(''):'')+why('Levels (Effort) add the effect. Mk (Research) multiplies every level, past and future: ×1.25 / ×1.5 / ×1.75. Science projects (Projects › Science) unlock Mk: any one for Mk II, LV 3 in total for Mk III, a specific one for Mk IV. LV 2, LV 4 and Mk III bring a decision.'),key);return}
@@ -2126,7 +2145,7 @@ function openSheet(t){if(t==='log'){showLog();return}if(t==='suspects'){suspectS
   G.hs=t;const hs=$('#hsheet');hs.classList.remove('hidden','out');
   if(t.startsWith('lane:')){$('#hsheet').classList.add('lanem');laneSheetHub(t.slice(5))}
   else if(t.startsWith('m:')){$('#hsheet').classList.add('lanem');meterPanel(t.slice(2))}
-  else if(['def','end','sci','emg'].includes(t)){$('#hsheet').classList.remove('lanem');G.tab='prj';G.sub=t;$('#hsTitle').innerHTML=tabStrip(t);render()}else{$('#hsheet').classList.remove('lanem');G.tab=t;$('#hsTitle').innerHTML=tabStrip(t);render()}
+  else if(['def','end','sci','emg'].includes(t)){$('#hsheet').classList.remove('lanem');G.tab='prj';G.sub=t;$('#hsTitle').innerHTML='';render()}else{$('#hsheet').classList.remove('lanem');G.tab=t;$('#hsTitle').innerHTML='';render()}
   document.querySelectorAll('#dock button').forEach(b=>b.classList.toggle('on',b.dataset.dk===t))}
 function closeSheet(){G.hs=null;const hs=$('#hsheet');hs.classList.add('out');setTimeout(()=>{if(!G.hs){hs.classList.add('hidden');hs.classList.remove('out','full')}},220);document.querySelectorAll('#dock button').forEach(b=>b.classList.remove('on'));G.tab='war';render()}
 
@@ -2151,11 +2170,25 @@ function sitePanel(id){const d=DIRS.find(x=>x.id===id),U=UPN[id],u=G.uses[id]||0
    (comboFor(id).length?`<div class="lbl" style="margin-top:8px;color:var(--ac)">Combos</div>`+comboFor(id).map(c=>lg(`⚭ LV ${c.lv} + ${NB[c.n].n}`,`${c.fx}${combosOn(G).includes(c)?' ✓':''}`)).join(''):'')+
    `<div class="hint" style="margin-top:8px">The full picture for the numbers this program moves: tap the meters at the top.</div>`;
   bindProgs($('#hsLane'));document.querySelectorAll('#dock button').forEach(b=>b.classList.remove('on'))}
+
+/* ---------- bottom bar: home front vs war readiness ---------- */
+const stripSwitch=()=>`<div class="sw2"><button data-strip="home" class="${G.strip==='home'?'on':''}">HOME FRONT</button><button data-strip="war" class="${G.strip!=='home'?'on':''}">WAR READINESS</button></div>`;
+function hbar(v,max,col,tick){return `<div class="rb"><i style="width:${clamp(v/max*100,2,100)}%;background:${col}"></i>${tick!=null?`<em style="left:${clamp(tick/max*100,0,100)}%"></em>`:''}</div>`}
+function homeStrip(ec){ec=ec||econ(G);const gr=ec.growth,sx=G.dr.Seq,kr=kRes(G);
+  const cell=(hs,n,v,sub,bar)=>`<button class="hc" data-hs="${hs}"><div><b>${n}</b><span>${v}</span></div>${bar}<i>${sub}</i></button>`;
+  return `<div class="hgrid">`+
+   cell('m:P','Population',`${G.P.toFixed(1)}bn <em class="${gr>=0?'pos':'neg'}">${sgn(gr,2)}/yr</em>`,`${(ec.gRate*100).toFixed(2)}%/yr · room ${Math.round((1-G.P/50)*100)}% · able ${ec.able.toFixed(1)}bn`,hbar(G.P,50,'var(--ok)'))+
+   cell('m:S','Stability',`${Math.round(G.S)} <em class="${sx>=G.S?'pos':'neg'}">→ ${Math.round(sx)}</em>`,`target 50 + programs · moves 2%/yr · growth ×${(G.S/50).toFixed(2)}`,hbar(G.S,100,G.S>=50?'var(--ok)':'var(--wa)',sx))+
+   cell('m:E','Effort',`${sgn(ec.net,1)}/yr`,`${ec.workforce.toFixed(1)}bn × Ind ${Math.round(G.I)} × .011 × ${ec.stabM.toFixed(2)} − ${ec.upkeep.toFixed(1)} upkeep`,hbar(Math.max(0,ec.net),Math.max(10,ec.net*1.6),'var(--ac)'))+
+   cell('m:RP','Research',`${sgn(ec.rp,1)}/yr`,`Know ${Math.round(G.K)} × .035 × √(Pop/8) ${kr.toFixed(1)} + labs ${ec.labs.toFixed(1)}`,hbar(ec.rp,Math.max(5,ec.rp*1.6),'var(--rp)'))+
+  `</div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-strip]');if(!b||!G)return;e.stopPropagation();G.strip=b.dataset.strip;render()},true);
 function hubRender(ec){if(!G.fo)return;const v=hubLanes(),wk=weakLaneHub();
   const Sx=suspects(G),top=SPECIES.slice().sort((a,b)=>Sx[b.id]-Sx[a.id])[0];
   const col=x=>x.absent||x.rLo>=1.2?'var(--ok)':x.rHi<.9?'var(--bad)':'var(--wa)';
   let best='';if(wk){const o=laneOpts(wk)[0];best=gapLine(defGap())+(o?`<br>⚠ ${LANES.find(l=>l.k===wk).n} weakest · best buy: ${o.n.split(' · ')[0]} (${o.c} ${o.cur}) ›`:'')}
-  $('#ready').innerHTML=`<div style="display:flex;justify-content:space-between"><span class="lbl" style="color:var(--ac)">Readiness vs likely fleet</span><button class="lbl" data-hs="suspects" style="color:var(--bad)">${G.clues.length?top.code+' '+Math.round(Sx[top.id]*100)+'%':'suspects ?'} ›</button></div><div class="rl">${v.map(x=>`<button data-hs="lane:${x.k}"><b>${x.n}</b><span style="color:${col(x)}">${x.absent?'little sent':x.rLo.toFixed(1)+'–'+x.rHi.toFixed(1)+'×'}</span><div class="rb"><i style="width:${clamp(x.rLo*45,4,100)}%;background:${col(x)}"></i></div></button>`).join('')}</div>${best?`<button class="wk" data-hs="lane:${wk}">${best}</button>`:''}`;
+  const warHTML=`<div style="display:flex;justify-content:space-between"><span class="lbl" style="color:var(--ac)">Readiness vs likely fleet</span><button class="lbl" data-hs="suspects" style="color:var(--bad)">${G.clues.length?top.code+' '+Math.round(Sx[top.id]*100)+'%':'suspects ?'} ›</button></div><div class="rl">${v.map(x=>`<button data-hs="lane:${x.k}"><b>${x.n}</b><span style="color:${col(x)}">${x.absent?'little sent':x.rLo.toFixed(1)+'–'+x.rHi.toFixed(1)+'×'}</span><div class="rb"><i style="width:${clamp(x.rLo*45,4,100)}%;background:${col(x)}"></i></div></button>`).join('')}</div>${best?`<button class="wk" data-hs="lane:${wk}">${best}</button>`:''}`;
+  $('#ready').innerHTML=stripSwitch()+(G.strip==='home'?homeStrip(ec):warHTML.replace(/^<div style="display:flex;justify-content:space-between"><span class="lbl" style="color:var\(--ac\)">Readiness vs likely fleet<\/span>/,'<div style="display:flex;justify-content:flex-end;margin-top:-16px">'));
   // dock badges
   const aff=d=>G.E>=progCost(d)&&(G.uses[d.id]||0)<MAXP;
   const affB=br=>NODES.filter(n=>n.br===br&&['new','built'].includes(nodeState(n))&&sz(G,n.id)<4&&G.E>=priceE(n,sz(G,n.id))).length||'';const bd={def:affB('def'),end:affB('end'),sci:affB('sci'),emg:affB('emg'),war:G.reports.length&&G.year%10===5?'1':''};
@@ -2167,7 +2200,7 @@ function hubRender(ec){if(!G.fo)return;const v=hubLanes(),wk=weakLaneHub();
     else if(!fo.cl[i])h+=`<button class="fo-reg claim" data-fo="claim:${i}" style="left:${clamp(x-31,2,g.W-64)}px;top:${y-13}px;width:62px">CLAIM ${r.n}<br>${claimCost()} E</button>`;
     else h+=`<button class="fo-reg own" style="left:${clamp(x-31,2,g.W-64)}px;top:${y-13}px;width:62px">✓ ${r.n}<br>${r.lane==='all'?'+4 all':'+'+r.b+' '+LANES.find(l=>l.k===r.lane).n}</button>`});
   fo.drops.forEach(d=>{const a=d.a*Math.PI/180,x=g.cx+Math.cos(a)*g.R*d.r,y=g.cy+Math.sin(a)*g.R*d.r;h+=`<button class="fo-drop" data-fo="drop:${d.id}" style="left:${x-14}px;top:${y-14}px;background:${d.k==='E'?'var(--ac)':'var(--rp)'};color:${d.k==='E'?'#1c1b18':'#1c1b18'}">+${d.v}</button>`});
-  if(fo.cr){const [x,y]=regXY(g,REG[fo.cr.r]);h+=`<button class="fo-cr" data-fo="crisis" style="left:${clamp(x-75,4,g.W-154)}px;top:${y+16}px"><b>⚠ ${fo.cr.t}</b><span>${REG[fo.cr.r].n} · ${fo.cr.end-G.year} yrs to act · tap</span></button>`}
+  if(fo.cr){const [x,y]=regXY(g,REG[fo.cr.r]);h+=`<button class="fo-cr" data-fo="crisis" style="left:${clamp(x-75,4,g.W-154)}px;top:${y>g.H*.62?y-62:y+16}px"><b>⚠ ${fo.cr.t}</b><span>${REG[fo.cr.r].n} · ${fo.cr.end-G.year} yrs to act · tap</span></button>`}
   fo.bubs.forEach((b,i)=>{const x=clamp(g.cx+Math.cos(b.a*Math.PI/180)*g.R*1.05-40,4,g.W-190),y=clamp(14+i*34,4,g.H-30);h+=`<button class="fo-bub" data-fo="bub:${b.id}" style="left:${x}px;top:${y}px"><i style="background:${b.c}">${b.i}</i><span>${b.t}</span></button>`});
   h+=homeSites(g);
   h+=`<div class="fo-key">tap a site to upgrade · ● drops · 🔭 scout · claim · ⚠ crises</div>`;
@@ -2193,25 +2226,23 @@ dragClose($('#hsheet'),()=>closeSheet(),()=>$('#hsheet').classList.add('full'));
 
 /* ================= INVASION 3 · meters open the home front ================= */
 const tabStrip=t=>`<span class="hstabs">${[['def','Defence'],['end','Endurance'],['sci','Science'],['emg','Emergent'],['war','War']].map(([k,n])=>`<button data-hs="${k}" class="${k===t?'on':''}">${n}</button>`).join('')}</span>`;
-const MTABS=[['S','Stability'],['R','Resolve'],['I','Industry'],['T','Traitors'],['E','Effort'],['RP','Research']];
+const MTABS=[['P','Population'],['S','Stability'],['R','Resolve'],['T','Traitors'],['I','Industry'],['E','Effort'],['RP','Research']];
 const meterTabs=k=>`<span class="hstabs mt">${MTABS.map(([q,n])=>`<button data-hs="m:${q}" class="${q===k?'on':''}">${n}</button>`).join('')}</span>`;
-const MKEYS={S:['S','Seq'],R:['R'],I:['I'],T:['T','sec','loy'],E:['effM','I','E'],RP:['resM','K','RP']};
-function progsFor(k){const ks=MKEYS[k];return DIRS.filter(d=>ks.some(x=>(d.now&&d.now[x]!=null)||(d.dr&&d.dr[x]!=null)))}
+const MKEYS={S:['S','Seq'],R:['R'],I:['I'],T:['T','sec','loy'],E:['effM','I','E'],RP:['resM','K','RP'],P:['pop']};
+function progsFor(k){if(k==='P')return DIRS.filter(d=>d.id==='fam'||d.id==='wel');const ks=MKEYS[k];return DIRS.filter(d=>ks.some(x=>(d.now&&d.now[x]!=null)||(d.dr&&d.dr[x]!=null)))}
 function meterPanel(k){const ec=econ(G);$('#hsTitle').innerHTML=meterTabs(k);
-  const fk={S:['S','P'],R:['R'],I:['I','E'],T:['T'],E:['E','I','P'],RP:['RP','K','P']}[k];
-  const calc=k==='E'||k==='RP'||k==='I'?ecoCalc(ec):socCalc();
-  const ps=progsFor(k),raise=[],lower=[];ps.forEach(d=>{const ks=MKEYS[k];let v=0;ks.forEach(x=>{v+=((d.now&&d.now[x])||0)+((d.dr&&d.dr[x])||0)*(x==='T'||x==='loy'||x==='sec'?1:1)});const good=k==='T'?(v<0||d.dr.sec||d.dr.loy):v>0;(good?raise:lower).push(d)});
+  const fk={P:['P'],S:['S'],R:['R'],I:['I','E'],T:['T'],E:['E','P'],RP:['RP','K']}[k];
+  const calc=k==='P'?popCalc(ec):k==='E'||k==='RP'||k==='I'?ecoCalc(ec,k):socCalc(k);
+  const ps=progsFor(k),raise=[],lower=[];ps.forEach(d=>{const ks=MKEYS[k];let v=0;ks.forEach(x=>{v+=((d.now&&d.now[x])||0)+((d.dr&&d.dr[x])||0)*(x==='T'||x==='loy'||x==='sec'?1:1)});const good=k==='T'?(v<0||d.dr.sec||d.dr.loy):v>0;(good||k==='P'?raise:lower).push(d)});
   const row=d=>slimRow(d);
-  let h=calc+forecastBox(fk)+`<div class="lbl pos" style="margin:8px 0 4px">${k==='T'?'Brings Traitors down':'Raises '+MTABS.find(x=>x[0]===k)[1]}</div>`+(raise.map(row).join('')||'<div class="hint">No program raises this directly.</div>');
+  let h=calc+forecastBox(fk.map(x=>x==='P'?'P':x))+`<div class="lbl pos" style="margin:8px 0 4px">${k==='T'?'Brings Traitors down':'Raises '+MTABS.find(x=>x[0]===k)[1]}</div>`+(raise.map(row).join('')||'<div class="hint">No program raises this directly.</div>');
   if(k==='T'&&G.T>=25){const ok=purgeReady()&&G.E>=25;h+=`<div class="slim purge"><div class="sm"><div class="sh"><span class="nm">Purge</span></div><div class="sp">Traitors −40% · Stability −6 · Resolve −3 · 10-year cooldown</div></div><button class="cost pg" id="purgeBtn" ${ok?'':'disabled'}>25 E</button></div>`}
   if(lower.length)h+=`<div class="lbl neg" style="margin:8px 0 4px">${k==='T'?'Adds Traitors':'Costs '+MTABS.find(x=>x[0]===k)[1]} (side effect)</div>`+lower.map(row).join('');
   if(k==='E')h+=`<div class="box tight xbox" data-tap="effort"><div class="lbl">Upkeep · −${ec.upkeep.toFixed(2)}/yr ›</div>${ec.ups.slice().sort((a,b)=>b[1]-a[1]).slice(0,4).map(([n,u])=>lg(n,`<span class="neg">−${u.toFixed(2)}</span>`)).join('')||'<div class="hint">Nothing built yet.</div>'}</div>`;
-  if(k==='S'||k==='R')h+=comboBox();
-  h+=nextBuys(k==='E'||k==='RP'||k==='I'?'eco':'peo',ec);
   $('#hsLane').innerHTML=h;bindProgs($('#hsLane'));const pb=$('#hsLane #purgeBtn');if(pb)pb.onclick=e=>{e.stopPropagation();doPurge();meterPanel(k)}}
 // meters and top numbers open panels instead of info cards
 window.addEventListener('click',e=>{if(!G||screen!=='game')return;const m=e.target.closest('#meters [data-tap^="m:"]');const st=e.target.closest('.top .st');
-  let k=null;if(m)k=m.dataset.tap.slice(2);else if(st){const l=(st.textContent||'').toLowerCase();k=l.includes('effort')?'E':l.includes('research')?'RP':null}
+  let k=null;if(m)k=m.dataset.tap.slice(2);else if(st){const l=(st.textContent||'').toLowerCase();k=l.includes('effort')?'E':l.includes('research')?'RP':l.includes('pop')?'P':null}
   if(k&&MKEYS[k]){e.stopImmediatePropagation();e.preventDefault();openSheet('m:'+k)}},true);
 // re-render open meter panel after purchases
 const _render3=render;render=function(){_render3.apply(this,arguments);if(G&&G.hs&&!$('#hsheet').classList.contains('hidden')){if(G.hs.startsWith('m:'))meterPanel(G.hs.slice(2));else if(G.hs.startsWith('site:'))sitePanel(G.hs.slice(5))}};
