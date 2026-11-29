@@ -451,6 +451,10 @@ p.voice{color:var(--bad);font-family:var(--mono);font-size:12px}
 #ready .rb{position:relative}#ready .rb em{position:absolute;top:-2px;bottom:-2px;width:2px;background:#e8e2d6}
 #hsheet.full{max-height:calc(100% - 112px)!important}
 .sus{padding:3px 0!important}.sus .ms2{display:none!important}
+#ready{height:140px!important;box-sizing:border-box;overflow:hidden}
+.modal.info #sheet .logl{padding:2px 0!important}
+.sarc{position:absolute;left:0;top:0;pointer-events:none!important}.sarc path{fill:none;stroke-width:2;stroke-dasharray:3 4}
+.slab{position:absolute;width:60px;text-align:center;font:600 8.5px var(--mono);letter-spacing:.14em;pointer-events:none!important;text-shadow:0 1px 3px #000}
 </style>
 <link rel="stylesheet" href="invasion-assets/command-v1/graphics.css?v=2">
 </head>
@@ -2156,9 +2160,11 @@ const HSI={wel:'<path d="M8 13s-5-3-5-6.5A2.5 2.5 0 0 1 8 5a2.5 2.5 0 0 1 5 1.5C
  bas:'<circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="2"/>',sec:'<path d="M2 8s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4z"/><circle cx="8" cy="8" r="1.6"/>',
  ind:'<path d="M2 13V7l4 2V7l4 2V4h3v9z"/>',inf:'<path d="M9 2L4 9h4l-1 5 5-7H8z"/>',
  res:'<path d="M6 2h4M7 2v4L3.5 12.5A1 1 0 0 0 4.4 14h7.2a1 1 0 0 0 .9-1.5L9 6V2"/>',uni2:'<path d="M1 6l7-3 7 3-7 3z M4 7.5V11c2 1.5 6 1.5 8 0V7.5"/>'};
-const HSITE=[['wel',-120,.42],['fam',-75,.3],['uni',-30,.5],['sec',15,.28],['nat',150,.45],['bas',115,.25],['ind',60,.55],['inf',100,.66],['res',-160,.68],['uni2',-10,.75]];
-function homeSites(g){if(G.final)return '';return HSITE.map(([id,a,r])=>{const d=DIRS.find(x=>x.id===id);if(!d)return '';const u=G.uses[id]||0,mk=pmk(G,id),ar=a*Math.PI/180;
-  const x=g.cx+Math.cos(ar)*g.R*r,y=g.cy+Math.sin(ar)*g.R*r,sz=24+u*3,can=u<MAXP&&G.E>=progCost(d);
+const HSITE=[['wel',-150],['fam',-124],['uni',-98],['nat',-72],['bas',-46],['sec',-20],['ind',35],['inf',70],['res',110],['uni2',145]];
+function siteArcs(g,RR){const r=g.R*RR,arc=(a0,a1)=>{const p=a=>[g.cx+Math.cos(a*Math.PI/180)*r,g.cy+Math.sin(a*Math.PI/180)*r];const [x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`};
+  return `<svg class="sarc" width="${g.W}" height="${g.H}"><path d="${arc(-160,-10)}" stroke="rgba(143,174,126,.55)"/><path d="${arc(25,155)}" stroke="rgba(196,117,69,.55)"/></svg><span class="slab" style="left:${g.cx-30}px;top:${g.cy-r-28}px;color:var(--ok)">SOCIETY</span><span class="slab" style="left:${g.cx-30}px;top:${g.cy+r+16}px;color:var(--ac)">ECONOMY</span>`}
+function homeSites(g){if(G.final)return '';const RR=.66;return siteArcs(g,RR)+HSITE.map(([id,a])=>{const r=RR;const d=DIRS.find(x=>x.id===id);if(!d)return '';const u=G.uses[id]||0,mk=pmk(G,id),ar=a*Math.PI/180;
+  const x=g.cx+Math.cos(ar)*g.R*r,y=g.cy+Math.sin(ar)*g.R*r,sz=30,can=u<MAXP&&G.E>=progCost(d);
   return `<button class="hsite${u?'':' off'}${can?' can':''}${d.area==='eco'?' eco':''}" data-site="${id}" style="left:${x-sz/2}px;top:${y-sz/2}px;width:${sz}px;height:${sz}px;${mk?`box-shadow:0 0 0 ${mk}px var(--rp)`:''}" title="${d.n}"><svg viewBox="0 0 16 16" width="${sz*.55}" height="${sz*.55}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${HSI[id]}</svg>${u?`<b>${u}</b>`:''}</button>`}).join('')}
 function sitePanel(id){const d=DIRS.find(x=>x.id===id),U=UPN[id],u=G.uses[id]||0,mk=pmk(G,id),ec=econ(G);
   G.hs='site:'+id;const hs=$('#hsheet');hs.classList.remove('hidden','out');hs.classList.add('lanem');
