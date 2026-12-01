@@ -222,6 +222,34 @@ test('cash less cards, and how long it lasts at the shortfall of the month and w
   assert.equal(r.unknown, 1, 'an account with no balance is named, not counted as zero');
 });
 
+test('the float: cash less cards, plus Business owed back, less next month\'s commitments', () => {
+  const f = fin.floatOf({ ...DASH, scenarios: SCEN });
+  assert.equal(f.business, 280, 'Business spending to forward, every month');
+  assert.equal(f.committed, 3000 + 200);
+  assert.equal(f.free, 15000 - 1000 + 280 - 3200);
+  assert.deepEqual(f.unknown, ['Savings ••0005']);
+  assert.equal(fin.floatOf(DASH).committed, 3000, 'no assumptions: the open loans only');
+});
+
+test('net wealth names a property with no value instead of showing a total', () => {
+  const loans = { rows: [{ ...DOC.loans.rows[0], property: '1 Synth St' }, { loan: 'Old', status: 'Closed', balance: 9, property: '2 Old St' }], meta: [] };
+  const owed = [{ label: 'Director loan', category: 'Gift' }];
+  const bare = fin.wealthOf({ ...DASH, loans, scenarios: { ...SCEN, owed } });
+  assert.deepEqual(bare.unvalued, ['1 Synth St'], 'a closed loan names no gap');
+  assert.equal(bare.net, null);
+  assert.equal(bare.known, 15000 - 500000 - 1000 - 300);
+  assert.deepEqual(bare.owedSince, ['Director loan'], 'drawn since the first month, earlier drawings named as missing');
+  const house = { label: 'Synth house', kind: 'property', property: '1 Synth St', value: 800000, as_at: '2026-11-01' };
+  const full = fin.wealthOf({ ...DASH, loans, scenarios: { ...SCEN, owed: [{ ...owed[0], opening: 700 }], assets: [house] } });
+  assert.deepEqual(full.unvalued, []);
+  assert.equal(full.net, 15000 + 800000 - 500000 - 1000 - (700 + 300));
+  assert.deepEqual(full.owedSince, []);
+  const p = fin.readParams('', fin.monthsOf(DASH_TXN));
+  const html = fin.pageHtml({ ...DASH, loans, scenarios: { ...SCEN, owed } }, { params: p });
+  assert.match(html, /id="wealth"/);
+  assert.match(html, /needs a value for 1 Synth St/);
+});
+
 test('the hash carries the screen and the switches; bad values fall back', () => {
   const months = fin.monthsOf(DASH_TXN);
   const p = fin.readParams('#v=detail&m=2026-09&b=3m&s=eat&r=rent', months);

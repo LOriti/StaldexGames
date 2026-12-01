@@ -252,3 +252,13 @@ button.fin-tile:focus-visible { outline: 3px solid #c7c9ff; outline-offset: 2px;
   .wf-row { grid-template-columns: minmax(0, 46%) minmax(0, 1fr) 72px; gap: 8px; padding: 5px 10px; font-size: 12.5px; }
   .fin-seg button { padding: 6px 6px; font-size: 12px; }
 }
+
+/* float and net wealth (Brain DEV-61201.02, D-169 A to D-171 A) */
+.fin-tile.t5 { background: var(--emerald); color: #fff; }
+.fin-tile.t5.neg { background: var(--red); }
+.fin-tile.t6 { background: var(--violet); color: #fff; }
+.fin-h3 { font-size: 13px; font-weight: 800; color: var(--ink); margin: 4px 0 6px; }
+.fin tr.gap td { background: #fffaf0; color: #8a5a00; }
+#wealth .fin-note.gap { margin-top: 8px; }
+.fin-tiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) { .fin-tiles.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
