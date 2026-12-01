@@ -162,6 +162,8 @@ const FINANCE = {
   // The Dashboard's assumptions (Brain DEV-61201.01, D-166 A), made up.
   scenarios: { schema: 'brain-finance-scenarios/1', income: ['Wages', 'Rebates'], loans: [{ loan: 'Home ••0009' }], eating_out: ['Eating out'],
     rental: { name: 'Synthetic St', rent_week: 550, letting_fee_pct: 9, holding: [{ label: 'Rates and water', monthly: 220 }, { label: 'Landlord insurance', monthly: 90 }] },
+    assets: [{ label: 'Synthetic home', kind: 'property', property: 'Synthetic St', value: 950000, as_at: '2026-10-01' }],
+    owed: [{ label: 'Rebates to repay', category: 'Rebates', opening: 0 }],
     meta: [{ label: 'Rent', value: 'Synthetic appraisal' }] },
   loans: { rows: [{ loan: 'Home ••0009', property: 'Synthetic St', status: 'Open', balance: 640000, as_at: '2026-11-14', rate: 6.1, repayment_now: 4200, repayment_from_15_dec: 4300, last_interest: 3250, note: 'Synthetic' }], meta: [] },
 };
@@ -252,7 +254,7 @@ async function financeShots() {
   await page.waitForSelector('#tiles', { timeout: 10_000 }).catch(() => problems.push('the Finance tab never rendered'));
   // The Dashboard opens first (Brain DEV-61201.01, D-165 A).
   await settle(); await shot('finance-dashboard');
-  for (const id of ['waterfall', 'pressure', 'net']) {
+  for (const id of ['waterfall', 'wealth', 'pressure', 'net']) {
     if (!(await page.locator(`#${id}`).count())) problems.push(`the Dashboard has no #${id}`);
   }
   if (await page.locator('#transactions').count()) problems.push('the Dashboard carries the transactions table');
@@ -282,6 +284,9 @@ async function financeShots() {
   }
   await page.locator('#pressure').scrollIntoViewIfNeeded(); await shot('finance-pressure-3m');
   await page.locator('#net').scrollIntoViewIfNeeded(); await shot('finance-net');
+  // Float and net wealth (Brain DEV-61201.02): the tiles open their make-up.
+  if ((await page.locator('#tiles .fin-tile').count()) !== 6) problems.push('the Dashboard does not have six tiles');
+  await page.locator('#wealth').scrollIntoViewIfNeeded(); await shot('finance-wealth');
   // A pressure line opens its transactions on Detail.
   await page.locator('#pressure tr[data-line]').first().click(); await settle();
   const hash = await page.evaluate(() => location.hash);

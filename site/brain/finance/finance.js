@@ -273,6 +273,8 @@ export function scenarioOf(doc) {
     loans: loans ? loans.filter((x) => x && x.loan).map((x) => ({ loan: String(x.loan), monthly: num(x.monthly) })) : null,
     eating_out: Array.isArray(s.eating_out) ? s.eating_out.map(String) : null,
     rental,
+    assets: (listOf(s.assets) || []).filter((a) => a && num(a.value) != null).map((a) => ({ label: String(a.label || 'Asset'), value: num(a.value), as_at: String(a.as_at || ''), kind: String(a.kind || 'other'), property: a.property ? String(a.property) : '' })),
+    owed: (listOf(s.owed) || []).filter((o) => o && o.category).map((o) => ({ label: String(o.label || o.category), category: String(o.category), opening: num(o.opening) })),
     meta: Array.isArray(s.meta) ? s.meta : [],
   };
 }
@@ -352,6 +354,63 @@ export function runway(doc, month = null) {
   const left = month ? month.left : null;
   return { cash, cards, net, out, months: out > 0 ? Math.max(0, net) / out : null, left,
     shortfall: left != null && left < 0 ? Math.max(0, net) / -left : null, unknown: acc.length - known.length };
+}
+
+// Account balances the close can see: cash in everyday, bills, offset and savings accounts,
+// what the cards owe, and how many balances it cannot see.
+export function balances(doc) {
+  const acc = doc.accounts.rows;
+  const known = acc.filter((a) => a.latest_balance != null && a.latest_balance !== '');
+  return {
+    cash: r2(sum(known.filter((a) => CASH.includes(a.type) && +a.latest_balance > 0), (a) => a.latest_balance)),
+    cards: r2(-sum(known.filter((a) => +a.latest_balance < 0), (a) => a.latest_balance)),
+    unknown: acc.filter((a) => !(a.latest_balance != null && a.latest_balance !== '')).map((a) => a.account),
+  };
+}
+
+// The loans a month's repayments count: the assumptions' list, else the open loans.
+function countedLoans(doc, sc) {
+  const loans = doc.loans.rows;
+  return (sc.ok && sc.loans
+    ? sc.loans.map((x) => { const l = loans.find((y) => y.loan === x.loan) || {}; return { label: x.loan, amount: r2(x.monthly != null ? x.monthly : +l.repayment_now || 0) }; })
+    : loans.filter(isOpen).map((l) => ({ label: l.loan, amount: r2(+l.repayment_now || 0) }))).filter((x) => x.amount > 0);
+}
+
+// The float (Brain D-169 A): free cash. Cash less what the cards owe, plus Business spending
+// still to be paid back, less the coming month's fixed commitments (loan repayments and the
+// rental's holding costs).
+export function floatOf(doc) {
+  const sc = scenarioOf(doc);
+  const b = balances(doc);
+  const business = Math.max(0, businessRows(doc.transactions.rows, {}, registry(doc)).to_forward);
+  const commitments = [...countedLoans(doc, sc).map((l) => ({ label: `${l.label} repayment`, amount: l.amount })),
+    ...(sc.ok && sc.rental ? sc.rental.holding.map((h) => ({ label: `${sc.rental.name}: ${h.label}`, amount: h.monthly })) : [])];
+  const committed = r2(sum(commitments, (c) => c.amount));
+  return { cash: b.cash, cards: b.cards, business: r2(business), commitments, committed, free: r2(b.cash - b.cards + business - committed), unknown: b.unknown };
+}
+
+// Net wealth (Brain D-170 A, D-171 A): what the close can see plus the assets the assumptions
+// value, less the loans, the cards and anything owed back such as the director loans. Every
+// property a loan names with no value, and every balance the close cannot see, is a gap; with
+// a property gap the total is not shown, since the loan would count and the house would not.
+export function wealthOf(doc) {
+  const sc = scenarioOf(doc);
+  const b = balances(doc);
+  const txn = doc.transactions.rows;
+  const assets = [{ label: 'Cash in accounts', value: b.cash, as_at: '', kind: 'cash' }, ...(sc.ok ? sc.assets : [])];
+  const loans = doc.loans.rows.filter((l) => isOpen(l) && +l.balance > 0);
+  const firstMonth = monthsOf(txn)[0] || '';
+  const owed = (sc.ok ? sc.owed : []).map((o) => {
+    const drawn = r2(sum(txn.filter((r) => r.category === o.category && r.group === 'Money in'), (r) => r.amount));
+    return { label: o.label, amount: r2((o.opening || 0) + drawn), drawn, opening: o.opening, since: o.opening == null ? firstMonth : '' };
+  });
+  const debts = [...loans.map((l) => ({ label: l.loan, amount: r2(+l.balance), property: l.property || '' })),
+    ...(b.cards ? [{ label: 'Cards', amount: b.cards }] : []), ...owed.map((o) => ({ label: o.label, amount: o.amount, since: o.since }))];
+  const valued = new Set(assets.filter((a) => a.kind === 'property').flatMap((a) => [a.property, a.label]).filter(Boolean));
+  const unvalued = Array.from(new Set(loans.map((l) => l.property).filter((pr) => pr && !valued.has(pr))));
+  const total = r2(sum(assets, (a) => a.value) - sum(debts, (d) => d.amount));
+  return { assets, debts, unvalued, unknown: b.unknown, owedSince: owed.filter((o) => o.since).map((o) => o.label),
+    assets_total: r2(sum(assets, (a) => a.value)), debts_total: r2(sum(debts, (d) => d.amount)), net: unvalued.length ? null : total, known: total };
 }
 
 // ---- category codes and allocations (Brain D-152 A, D-155) ------------------------------
@@ -547,11 +606,11 @@ export function dashboardModel(doc, p) {
     last: txn.reduce((d, r) => (r.date > d ? r.date : d), ''),
   };
   const w = waterfall(doc, { spend: p.spend, rental: p.rental });
-  return { ...out, waterfall: w, runway: runway(doc, w) };
+  return { ...out, waterfall: w, runway: runway(doc, w), float: floatOf(doc), wealth: wealthOf(doc) };
 }
 
 function dashHeroHtml(d, doc) {
-  const p = d.params, w = d.waterfall, rw = d.runway, pr = d.pressure, wt = d.waiting;
+  const p = d.params, w = d.waterfall, rw = d.runway, pr = d.pressure, wt = d.waiting, fl = d.float, nw = d.wealth;
   const sortN = wt.to_sort + wt.flagged;
   const basis = (PRESSURE.find(([k]) => k === p.basis) || [])[1] || '';
   const spend = (SPENDING.find(([k]) => k === w.spend) || [])[1] || '';
@@ -563,9 +622,11 @@ function dashHeroHtml(d, doc) {
     <h1 id="fin-title">${esc(d.month ? monthName(d.month) : 'No months yet')}</h1>
     <p class="fin-sub">Statements to ${esc(dayLabel(d.last))}${doc.published ? ` · close of ${esc(dayLabel(String(doc.published).slice(0, 10)))}` : ''}</p>
     <div class="fin-filters"><select id="f-month" aria-label="Month">${d.months.slice().reverse().map((x) => opt(x, monthName(x), d.month === x)).join('')}</select></div>
-    <section class="fin-tiles" id="tiles" aria-label="At a glance">
+    <section class="fin-tiles six" id="tiles" aria-label="At a glance">
       <button type="button" class="fin-tile t2${w.left < 0 ? ' neg' : ''}" data-jump="waterfall"><div class="l">A month lands at</div><div class="v">${esc(w.left < 0 ? money(w.left) : `+${money(w.left)}`)}</div><div class="s">${esc(spend)}${rental ? ` · ${esc(rental)}` : ''}</div></button>
       <button type="button" class="fin-tile t1" data-detail="statements"><div class="l">Cash, less cards</div><div class="v">${money(rw.net)}</div><div class="s">${esc(lasts)}${rw.unknown ? ` · ${plural(rw.unknown, 'balance', 'balances')} unknown` : ''}</div></button>
+      <button type="button" class="fin-tile t5${fl.free < 0 ? ' neg' : ''}" data-jump="wealth"><div class="l">Float</div><div class="v">${money(fl.free)}</div><div class="s">free after next month's commitments ›</div></button>
+      <button type="button" class="fin-tile t6" data-jump="wealth"><div class="l">Net wealth</div><div class="v">${nw.net == null ? '—' : money(nw.net)}</div><div class="s">${nw.unvalued.length ? `needs a value for ${esc(nw.unvalued.join(' and '))}` : nw.unknown.length || nw.owedSince.length ? 'of what the close can see ›' : 'assets less what is owed ›'}</div></button>
       <button type="button" class="fin-tile t4${pr.over > 0 ? '' : ' zero'}" data-jump="pressure"><div class="l">Over budget</div><div class="v">${money(pr.over)}</div><div class="s">${plural(pr.over_lines, 'line', 'lines')} · ${esc(p.basis === 'month' ? 'this month' : basis.toLowerCase())}</div></button>
       <button type="button" class="fin-tile t3${sortN ? '' : ' zero'}" data-detail="review"><div class="l">To sort</div><div class="v">${sortN}</div><div class="s">${wt.to_sort} to sort, ${wt.flagged} flagged ›</div></button>
     </section>
@@ -666,8 +727,29 @@ function netHtml(d, width) {
     <div class="fin-chart" id="chart-net">${netChart(d, width)}</div></section>`;
 }
 
+function wealthHtml(d) {
+  const fl = d.float, nw = d.wealth;
+  const row = (label, v, cls = '', sub = '') => `<tr class="${cls}"><td>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</td><td class="n">${v}</td></tr>`;
+  const plus = (v) => `+${money(v)}`, minus = (v) => `−${money(v)}`;
+  const floatRows = [row('Cash in accounts', money(fl.cash)), ...(fl.cards ? [row('Owed on cards', minus(fl.cards))] : []),
+    ...(fl.business ? [row('Business spending to be paid back', plus(fl.business))] : []),
+    ...fl.commitments.map((c) => row(c.label, minus(c.amount), '', 'next month')), row('Float', money(fl.free), 'total')].join('');
+  const wealthRows = [...nw.assets.map((a) => row(a.label, money(a.value), '', a.as_at ? `as at ${dayLabel(a.as_at)}` : a.kind === 'cash' ? 'last statement balances' : '')),
+    ...nw.unvalued.map((pr) => row(pr, 'no value', 'gap', 'a loan names it; the close has no value for it')),
+    ...nw.debts.map((x) => row(x.label, minus(x.amount), '', x.since ? `drawn since ${monthName(x.since)}; earlier drawings are not in the close` : x.property ? `loan on ${x.property}` : '')),
+    row(nw.net == null ? 'Net of what is valued' : 'Net wealth', nw.net == null ? `<span class="m">${money(nw.known)}</span>` : money(nw.net), 'total')].join('');
+  const gaps = [...(nw.unvalued.length ? [`No value for ${nw.unvalued.join(' or ')}: until one is in the Finance store's assumptions, the loans count and the houses do not, so the tile shows no total.`] : []),
+    ...(nw.unknown.length ? [`${plural(nw.unknown.length, 'account has', 'accounts have')} no balance in the close (${nw.unknown.join(', ')}).`] : []),
+    'Super, shares and anything else count only once the assumptions give them a figure and a date.'];
+  return `<section class="fin-card" id="wealth"><h2>Float and net wealth</h2>
+    <p class="hint">The float is cash that is free: in the accounts, less what the cards owe, plus Business spending still to be paid back, less next month's fixed commitments. Net wealth is what you own less what you owe.</p>
+    <div class="fin-grid2"><div><h3 class="fin-h3">Float</h3><div class="fin-tw"><table><tbody>${floatRows}</tbody></table></div></div>
+    <div><h3 class="fin-h3">Net wealth</h3><div class="fin-tw"><table><tbody>${wealthRows}</tbody></table></div></div></div>
+    ${gaps.map((g) => `<p class="fin-note gap">${esc(g)}</p>`).join('')}</section>`;
+}
+
 export function dashboardHtml(doc, d, { width = 360, openLoose = false, small = false } = {}) {
-  return dashHeroHtml(d, doc) + `<main class="fin-wrap fin-main">${waterfallHtml(d, small)}${pressureHtml(d, openLoose)}${netHtml(d, width)}
+  return dashHeroHtml(d, doc) + `<main class="fin-wrap fin-main">${waterfallHtml(d, small)}${wealthHtml(d)}${pressureHtml(d, openLoose)}${netHtml(d, width)}
     <p class="fin-foot">Private: served from a Cloudflare store behind Access${doc.viewer ? ` · signed in as ${esc(doc.viewer)}` : ''}. <button type="button" class="fin-link" data-view="detail">Detail: tables, transactions and the sweep ›</button></p></main>`;
 }
 
