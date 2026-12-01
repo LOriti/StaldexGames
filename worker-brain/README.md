@@ -163,6 +163,13 @@ limited to Workers KV; the Worker only reads.
 - **Category codes** (Brain D-155): the published document may carry `categories`
   (`{ code, category, group, tier }`). The code's letter is the tier, in order of importance
   (I, H, E, C, D, X, S), and its number the rank inside it.
+- **Two screens, one document** (Brain DEV-61201.01, D-165 A): the page opens on a Dashboard
+  (where a month lands as a waterfall, cash and how long it lasts, budget pressure, net per
+  month, the to-sort count) with today's tables on a Detail screen (`#v=detail`). The
+  Dashboard's scenarios use an optional `scenarios` part of the same document
+  (`schema: brain-finance-scenarios/1`: income lines counted, loan repayments, eating-out
+  lines, a rental's weekly rent, letting fee and holding costs; Brain D-166 A), which Brain's
+  `finance_publish.py` validates. Without it the page draws from the figures alone and says so.
 - **A Finance-only viewer** (Brain D-148 A), once wanted: in Zero Trust create a second
   application, `Finance`, with destinations `staldex.com` path `brain/finance` and `staldex.com`
   path `api/brain/finance` (more specific than Brain's, so Access uses it there), a policy

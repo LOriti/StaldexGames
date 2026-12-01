@@ -159,6 +159,197 @@ export function cashOffset(accounts, loans) {
   return { cash: r2(cash), rate, loan: loan ? loan.loan : '', interest_a_year: r2((cash * rate) / 100) };
 }
 
+// ---- the Dashboard (Brain DEV-61201.01, D-165 A, D-166 A) --------------------------------
+//
+// The Dashboard reads the same published close as the Detail screen. Its scenarios work from
+// the close's figures plus an optional `scenarios` part the close publishes beside them
+// (income lines counted, loan repayments, the rental's rent, letting fee and holding costs);
+// without that part the page still draws, from the figures alone, and says what is missing.
+
+// Moves that are not the household's own money in or out.
+const NOT_NET = ['Own accounts', 'Loan proceeds', BUSINESS];
+const avg = (v, n) => (n ? v / n : 0);
+
+// Months the statements cover from the first to the last day.
+export function completeMonths(txn) {
+  return monthsOf(txn).filter((m) => period(txn, { month: m }).complete);
+}
+
+// The months an average is taken over: the last three complete months, or as many as there are.
+// With no complete month yet, the latest month stands in.
+export function averageMonths(txn, n = 3) {
+  const done = completeMonths(txn);
+  if (done.length) return done.slice(-n);
+  const all = monthsOf(txn);
+  return all.length ? all.slice(-1) : [];
+}
+
+// Money in less money out for each month, as the statements show it.
+export function netByMonth(txn) {
+  return monthsOf(txn).map((m) => {
+    const rows = txn.filter((r) => r.month === m && !NOT_NET.includes(r.group));
+    const money_in = r2(sum(rows.filter((r) => r.group === 'Money in'), (r) => r.amount));
+    const net = r2(sum(rows, (r) => r.amount));
+    return { month: m, money_in, money_out: r2(money_in - net), net, complete: period(txn, { month: m }).complete };
+  });
+}
+
+// Spending per Living category over some months, as a monthly figure.
+function livingAverage(txn, months) {
+  const set = new Set(months);
+  const by = new Map();
+  for (const r of txn) {
+    if (r.group !== 'Living' || !set.has(r.month)) continue;
+    by.set(r.category, (by.get(r.category) || 0) - (+r.amount || 0));
+  }
+  const out = new Map();
+  for (const [c, v] of by) out.set(c, r2(avg(v, months.length)));
+  return out;
+}
+
+// Budget pressure: the set budget against actual for each living line, for the month, the
+// 3-month average or the year to date, sorted by dollars over. The lines with no budget are
+// one row (`loose`), placed by its own dollars over, with its lines inside it.
+export const PRESSURE = [['month', 'Month'], ['3m', '3-month average'], ['ytd', 'Year to date']];
+export function pressure(txn, budget, basis, month) {
+  let actual = new Map(), months = 1, share = 1, scope = [];
+  if (basis === '3m') {
+    scope = averageMonths(txn);
+    actual = livingAverage(txn, scope);
+  } else {
+    const p = basis === 'ytd' ? {} : { month };
+    const per = period(txn, p);
+    if (per) { months = per.months; share = per.share; }
+    scope = basis === 'ytd' ? monthsOf(txn) : [month];
+    for (const r of txn) {
+      if (r.group !== 'Living' || !inView(r, p, { group: true, category: true })) continue;
+      actual.set(r.category, (actual.get(r.category) || 0) - (+r.amount || 0));
+    }
+  }
+  const bud = new Map(budget.map((b) => [b.category, +b.monthly_budget || 0]));
+  const cats = new Set([...budget.map((b) => b.category), ...actual.keys()]);
+  const set = [], loose = [];
+  for (const c of cats) {
+    const b = r2((bud.get(c) || 0) * months);
+    const a = r2(actual.get(c) || 0);
+    if (!b && !a) continue;
+    const row = { category: c, budget: b, actual: a, over: r2(a - b), used: b ? a / b : null, status: status(b, a, share) };
+    (b ? set : loose).push(row);
+  }
+  const rows = set.slice();
+  if (loose.some((r) => r.actual)) {
+    loose.sort((a, b) => b.actual - a.actual);
+    const a = r2(sum(loose, (r) => r.actual));
+    rows.push({ category: 'No budget line', loose: loose, budget: 0, actual: a, over: a, used: null, status: a > 0 ? 'no budget' : '' });
+  }
+  rows.sort((a, b) => b.over - a.over || b.actual - a.actual);
+  const over = rows.filter((r) => r.over > 0);
+  return {
+    basis, months: scope, share, rows,
+    over: r2(sum(over, (r) => r.over)), over_lines: over.reduce((n, r) => n + (r.loose ? r.loose.filter((x) => x.actual > 0).length : 1), 0),
+    budget: r2(sum(set, (r) => r.budget)), actual: r2(sum(rows, (r) => r.actual)),
+  };
+}
+
+// The scenario assumptions, read defensively: a malformed part is treated as absent and the
+// page says so, rather than drawing from half of it.
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+export function scenarioOf(doc) {
+  const s = doc && doc.scenarios;
+  if (!s || typeof s !== 'object') return { ok: false, missing: true };
+  const listOf = (v) => (Array.isArray(v) ? v : null);
+  const income = listOf(s.income);
+  const loans = listOf(s.loans);
+  const r = s.rental && typeof s.rental === 'object' ? s.rental : null;
+  const rental = r && num(r.rent_week) != null && num(r.rent_week) > 0 ? {
+    name: String(r.name || 'The rental'),
+    rent_week: num(r.rent_week),
+    letting_fee_pct: Math.min(100, Math.max(0, num(r.letting_fee_pct) || 0)),
+    holding: (listOf(r.holding) || []).filter((h) => h && num(h.monthly) != null).map((h) => ({ label: String(h.label || 'Holding costs'), monthly: num(h.monthly) })),
+  } : null;
+  return {
+    ok: true,
+    income: income ? income.map((x) => (typeof x === 'string' ? { category: x } : { category: String(x && x.category), monthly: num(x && x.monthly) })).filter((x) => x.category && x.category !== 'undefined') : null,
+    loans: loans ? loans.filter((x) => x && x.loan).map((x) => ({ loan: String(x.loan), monthly: num(x.monthly) })) : null,
+    eating_out: Array.isArray(s.eating_out) ? s.eating_out.map(String) : null,
+    rental,
+    meta: Array.isArray(s.meta) ? s.meta : [],
+  };
+}
+
+export const SPENDING = [['budget', 'Strict budget'], ['eat', 'Budget + eating out'], ['actual', 'Actual, 3-month avg']];
+export const RENTAL = [['leased', 'Leased'], ['empty', 'Empty'], ['rent', 'We pay rent']];
+const EATING = /eat(ing)? out|restaurant|take ?away|dining/i;
+const isOpen = (l) => /^open/i.test(String(l.status || ''));
+export const WEEKS_A_MONTH = 52 / 12;
+
+// One month on the assumptions: money in, then housing (loan repayments, the rental's holding
+// costs and its rent), then each living line, to what is left over. Living lines follow the
+// spending switch; the rental follows the rental switch.
+export function waterfall(doc, { spend = 'actual', rental = 'leased' } = {}) {
+  const txn = doc.transactions.rows;
+  const sc = scenarioOf(doc);
+  const months = averageMonths(txn);
+  const set = new Set(months);
+  const steps = [];
+  // Money in: the income lines the assumptions count (each its own figure, or the average),
+  // else every Money in line at its average.
+  const inAvg = new Map();
+  for (const r of txn) if (r.group === 'Money in' && set.has(r.month)) inAvg.set(r.category, (inAvg.get(r.category) || 0) + (+r.amount || 0));
+  const income = (sc.ok && sc.income ? sc.income : Array.from(inAvg.keys()).map((category) => ({ category })))
+    .map((x) => ({ label: x.category, amount: r2(x.monthly != null ? x.monthly : avg(inAvg.get(x.category) || 0, months.length)), fixed: x.monthly != null }))
+    .filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
+  const money_in = r2(sum(income, (x) => x.amount));
+  steps.push({ kind: 'in', label: 'Money in', amount: money_in, parts: income });
+  // Housing: the loans' repayments, then the rental.
+  const loans = doc.loans.rows;
+  const counted = sc.ok && sc.loans
+    ? sc.loans.map((x) => { const l = loans.find((y) => y.loan === x.loan) || {}; return { label: x.loan, amount: r2(x.monthly != null ? x.monthly : +l.repayment_now || 0), property: l.property || '' }; })
+    : loans.filter(isOpen).map((l) => ({ label: l.loan, amount: r2(+l.repayment_now || 0), property: l.property || '' }));
+  for (const l of counted.filter((x) => x.amount > 0)) steps.push({ kind: 'housing', label: `${l.label} repayment`, amount: -l.amount });
+  const rent = sc.ok && sc.rental ? sc.rental : null;
+  if (rent) {
+    const holding = r2(sum(rent.holding, (h) => h.monthly));
+    if (holding) steps.push({ kind: 'housing', label: `${rent.name} holding costs`, amount: -holding, parts: rent.holding.map((h) => ({ label: h.label, amount: h.monthly })) });
+    const monthRent = rent.rent_week * WEEKS_A_MONTH;
+    if (rental === 'leased') steps.push({ kind: 'rent', label: `${rent.name} rent less ${rent.letting_fee_pct}% fees`, amount: r2(monthRent * (1 - rent.letting_fee_pct / 100)) });
+    if (rental === 'rent') steps.push({ kind: 'housing', label: 'Rent we pay elsewhere', amount: -r2(monthRent) });
+  }
+  // Living: by the spending switch.
+  const actual = livingAverage(txn, months);
+  const eating = sc.ok && sc.eating_out ? new Set(sc.eating_out) : new Set(Array.from(new Set([...actual.keys(), ...doc.budget.rows.map((b) => b.category)])).filter((c) => EATING.test(c)));
+  const lines = new Map();
+  if (spend === 'actual') for (const [c, v] of actual) lines.set(c, v);
+  else {
+    for (const b of doc.budget.rows) if (+b.monthly_budget > 0) lines.set(b.category, +b.monthly_budget);
+    if (spend === 'eat') for (const c of eating) lines.set(c, Math.max(lines.get(c) || 0, actual.get(c) || 0));
+  }
+  const living = Array.from(lines, ([category, v]) => ({ kind: 'living', label: category, category, amount: -r2(v), eating: eating.has(category) }))
+    .filter((x) => x.amount < 0).sort((a, b) => a.amount - b.amount);
+  steps.push(...living);
+  const total = r2(sum(steps, (x) => x.amount));
+  return {
+    steps, left: total, money_in, months, spend, rental: rent ? rental : null, rentalName: rent ? rent.name : null,
+    housing: r2(-sum(steps.filter((x) => x.kind === 'housing' || x.kind === 'rent'), (x) => x.amount)),
+    living: r2(-sum(living, (x) => x.amount)),
+    eating: Array.from(eating), assumed: sc.ok, scenario: sc,
+  };
+}
+
+// Cash on hand, what the cards owe, and how many months of spending it covers with no money
+// coming in (loan repayments, holding costs and living at the actual 3-month average).
+const CASH = ['Transaction', 'Offset', 'Savings'];
+export function runway(doc) {
+  const acc = doc.accounts.rows;
+  const known = acc.filter((a) => a.latest_balance != null && a.latest_balance !== '');
+  const cash = r2(sum(known.filter((a) => CASH.includes(a.type) && +a.latest_balance > 0), (a) => a.latest_balance));
+  const cards = r2(-sum(known.filter((a) => +a.latest_balance < 0), (a) => a.latest_balance));
+  const w = waterfall(doc, { spend: 'actual', rental: 'empty' });
+  const out = r2(w.housing + w.living);
+  const net = r2(cash - cards);
+  return { cash, cards, net, out, months: out > 0 ? Math.max(0, net) / out : null, unknown: acc.length - known.length };
+}
+
 // ---- category codes and allocations (Brain D-152 A, D-155) ------------------------------
 //
 // Every category carries a code such as FOO-1: a group of up to three letters, a dash, and
@@ -257,9 +448,14 @@ export function model(doc, p) {
 }
 
 // Filters live in the hash, so a link or a reload keeps them: #m=2026-11&a=…&g=…&c=…
+// The screen (v=detail; the Dashboard by default) and the Dashboard's switches (b budget
+// basis, s spending, r rental) live there too.
+const pick = (v, list, dflt) => (list.some(([k]) => k === v) ? v : dflt);
 export function readParams(hash, months) {
   const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
-  const p = { month: q.get('m'), account: q.get('a') || null, group: q.get('g') || null, category: q.get('c') || null };
+  const p = { month: q.get('m'), account: q.get('a') || null, group: q.get('g') || null, category: q.get('c') || null,
+    view: q.get('v') === 'detail' ? 'detail' : 'dashboard',
+    basis: pick(q.get('b'), PRESSURE, 'month'), spend: pick(q.get('s'), SPENDING, 'actual'), rental: pick(q.get('r'), RENTAL, 'leased') };
   if (p.month === 'all') p.month = null;
   else if (!p.month || !months.includes(p.month)) p.month = months[months.length - 1] || null;
   return p;
@@ -267,10 +463,14 @@ export function readParams(hash, months) {
 
 export function writeParams(p) {
   const q = new URLSearchParams();
+  if (p.view === 'detail') q.set('v', 'detail');
   q.set('m', p.month || 'all');
   if (p.account) q.set('a', p.account);
   if (p.group) q.set('g', p.group);
   if (p.category) q.set('c', p.category);
+  if (p.basis && p.basis !== 'month') q.set('b', p.basis);
+  if (p.spend && p.spend !== 'actual') q.set('s', p.spend);
+  if (p.rental && p.rental !== 'leased') q.set('r', p.rental);
   return `#${q.toString()}`;
 }
 
@@ -313,6 +513,160 @@ const GROUPS = [['', 'All'], ['Living', 'Living'], ['Housing', 'Housing'], ['Mon
 
 // ---- rendering (pure: model in, HTML out) ------------------------------------------------
 
+// The screen switch, in the hero of both screens (Brain D-165 A).
+function topHtml(p, doc) {
+  const tab = (v, label) => `<button type="button" data-view="${v}" aria-pressed="${p.view === v}">${label}</button>`;
+  return `<div class="fin-top"><span class="fin-brand"><i aria-hidden="true"></i>Finance</span>
+    <div class="fin-views" role="group" aria-label="Screen">${tab('dashboard', 'Dashboard')}${tab('detail', 'Detail')}</div>
+    ${doc.brain === false ? '<span></span>' : '<a href="../#focus">Brain ↗</a>'}</div>`;
+}
+
+const opt = (v, label, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
+const switchHtml = (key, list, on, label) => `<div class="fin-seg" role="group" aria-label="${esc(label)}">${list.map(([v, text]) => `<button type="button" data-set="${key}:${v}" aria-pressed="${on === v}">${esc(text)}</button>`).join('')}</div>`;
+const monthsLabel = (ms) => (!ms.length ? '' : ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} to ${monthShort(ms[ms.length - 1])} ${ms[ms.length - 1].slice(0, 4)}`);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// ---- the Dashboard screen ---------------------------------------------------------------
+
+export function dashboardModel(doc, p) {
+  const txn = doc.transactions.rows;
+  const months = monthsOf(txn);
+  const month = p.month || months[months.length - 1] || null;
+  const reg = registry(doc);
+  return {
+    params: p, months, month,
+    period: month ? period(txn, { month }) : null,
+    codes: new Map(reg.map((r) => [r.category, r.code])),
+    pressure: pressure(txn, doc.budget.rows, p.basis, month),
+    waterfall: waterfall(doc, { spend: p.spend, rental: p.rental }),
+    net: netByMonth(txn),
+    runway: runway(doc),
+    waiting: waiting(txn),
+    last: txn.reduce((d, r) => (r.date > d ? r.date : d), ''),
+  };
+}
+
+function dashHeroHtml(d, doc) {
+  const p = d.params, w = d.waterfall, rw = d.runway, pr = d.pressure, wt = d.waiting;
+  const sortN = wt.to_sort + wt.flagged;
+  const basis = (PRESSURE.find(([k]) => k === p.basis) || [])[1] || '';
+  const spend = (SPENDING.find(([k]) => k === w.spend) || [])[1] || '';
+  const rental = w.rental ? `${w.rentalName} ${(RENTAL.find(([k]) => k === w.rental) || [])[1].toLowerCase()}` : '';
+  const lasts = rw.months == null ? 'no spending to measure against' : rw.months >= 120 ? 'covers years of spending' : `lasts ${rw.months < 10 ? (Math.floor(rw.months * 10) / 10).toFixed(1) : Math.floor(rw.months)} months of spending`;
+  return `<header class="fin-hero"><div class="fin-wrap">${topHtml(p, doc)}
+    <h1 id="fin-title">${esc(d.month ? monthName(d.month) : 'No months yet')}</h1>
+    <p class="fin-sub">Statements to ${esc(dayLabel(d.last))}${doc.published ? ` · close of ${esc(dayLabel(String(doc.published).slice(0, 10)))}` : ''}</p>
+    <div class="fin-filters"><select id="f-month" aria-label="Month">${d.months.slice().reverse().map((x) => opt(x, monthName(x), d.month === x)).join('')}</select></div>
+    <section class="fin-tiles" id="tiles" aria-label="At a glance">
+      <button type="button" class="fin-tile t2${w.left < 0 ? ' neg' : ''}" data-jump="waterfall"><div class="l">A month lands at</div><div class="v">${esc(w.left < 0 ? money(w.left) : `+${money(w.left)}`)}</div><div class="s">${esc(spend)}${rental ? ` · ${esc(rental)}` : ''}</div></button>
+      <button type="button" class="fin-tile t1" data-detail="statements"><div class="l">Cash, less cards</div><div class="v">${money(rw.net)}</div><div class="s">${esc(lasts)}${rw.unknown ? ` · ${plural(rw.unknown, 'balance', 'balances')} unknown` : ''}</div></button>
+      <button type="button" class="fin-tile t4${pr.over > 0 ? '' : ' zero'}" data-jump="pressure"><div class="l">Over budget</div><div class="v">${money(pr.over)}</div><div class="s">${plural(pr.over_lines, 'line', 'lines')} · ${esc(p.basis === 'month' ? 'this month' : basis.toLowerCase())}</div></button>
+      <button type="button" class="fin-tile t3${sortN ? '' : ' zero'}" data-detail="review"><div class="l">To sort</div><div class="v">${sortN}</div><div class="s">${wt.to_sort} to sort, ${wt.flagged} flagged ›</div></button>
+    </section>
+  </div></header>`;
+}
+
+function pressureHtml(d, open) {
+  const pr = d.pressure, p = d.params;
+  const max = Math.max(1, ...pr.rows.map((r) => Math.max(r.actual, r.budget)));
+  const bar = (r) => {
+    const cls = r.over > 0 ? 'over' : r.status === 'ahead of pace' ? 'ahead' : '';
+    const tick = r.budget ? `<b style="left:${Math.min(100, (r.budget / max) * 100)}%"></b>` : '';
+    return `<div class="pace"><i class="${cls}" style="width:${Math.min(100, (r.actual / max) * 100)}%"></i>${tick}</div>`;
+  };
+  const overCell = (r) => `<td class="n${r.over > 0 ? ' neg-over' : ' under'}">${r.over > 0 ? '+' : r.over < 0 ? '−' : ''}${money(Math.abs(r.over)).replace('−', '')}</td>`;
+  const line = (r, sub = false) => `<tr class="pick${sub ? ' sub-row' : ''}" data-line="${esc(r.category)}" tabindex="0">
+    <td>${catCell(d.codes, r.category)}</td><td class="n">${r.budget ? money(r.budget) : '—'}</td><td class="n">${money(r.actual)}</td>${overCell(r)}<td class="hide-sm">${bar(r)}</td></tr>`;
+  const loose = (r) => `<tr class="pick loose" data-loose="1" tabindex="0" aria-expanded="${open}">
+    <td><span class="cn"><span class="code">${open ? '▾' : '▸'}</span><span>No budget line <span class="m">(${plural(r.loose.length, 'line', 'lines')})</span></span></span></td><td class="n">—</td><td class="n">${money(r.actual)}</td>${overCell(r)}<td class="hide-sm">${bar(r)}</td></tr>
+    ${open ? r.loose.map((x) => line(x, true)).join('') : ''}`;
+  const scope = p.basis === '3m' ? `a month, averaged over ${monthsLabel(pr.months)}` : p.basis === 'ytd' ? `the year to date (${monthsLabel(pr.months)})` : `${monthName(d.month)}${d.period && !d.period.complete ? `, statements to ${dayLabel(d.period.to)}` : ''}`;
+  return `<section class="fin-card" id="pressure"><div class="fin-head"><h2>Budget pressure</h2>${switchHtml('b', PRESSURE, p.basis, 'Budget basis')}</div>
+    <p class="hint">Set budget against actual for each living line, ${esc(scope)}, most over first. The tick is the budget. Tap a line for its transactions.</p>
+    ${pr.rows.length ? `<div class="fin-tw"><table><thead><tr><th>Line</th><th class="n">Budget</th><th class="n">Actual</th><th class="n">Over</th><th class="hide-sm">Against budget</th></tr></thead>
+    <tbody>${pr.rows.map((r) => (r.loose ? loose(r) : line(r))).join('')}
+    <tr class="total"><td>Living</td><td class="n">${money(pr.budget)}</td><td class="n">${money(pr.actual)}</td><td class="n">${pr.actual - pr.budget > 0 ? '+' : '−'}${money(Math.abs(pr.actual - pr.budget)).replace('−', '')}</td><td class="hide-sm"></td></tr></tbody></table></div>` : '<p class="fin-empty">No living spending yet.</p>'}
+    ${p.basis === 'month' && d.period && !d.period.complete ? `<p class="fin-note">The month is not over: a line under budget today can still go over. The 3-month average reads steadier.</p>` : ''}</section>`;
+}
+
+export const WATERFALL_LINES = 8;
+function waterfallHtml(d, small) {
+  const w = d.waterfall, p = d.params;
+  // The living lines past the first few fold into one step, which opens on a tap.
+  const living = w.steps.filter((s) => s.kind === 'living');
+  const head = w.steps.filter((s) => s.kind !== 'living');
+  const shown = living.length > WATERFALL_LINES + 1 && !small ? living.slice(0, WATERFALL_LINES) : living;
+  const rest = living.slice(shown.length);
+  const steps = [...head, ...shown, ...(rest.length ? [{ kind: 'living', label: `${rest.length} smaller lines`, amount: r2(sum(rest, (s) => s.amount)), more: true }] : [])];
+  let run = 0;
+  const pts = [0];
+  for (const s of steps) { run = r2(run + s.amount); pts.push(run); }
+  const hi = Math.max(...pts, 1), lo = Math.min(...pts, 0);
+  const x = (v) => ((v - lo) / (hi - lo || 1)) * 100;
+  run = 0;
+  const rows = steps.map((s) => {
+    const a = run; run = r2(run + s.amount);
+    const l = Math.min(x(a), x(run)), wd = Math.max(0.6, Math.abs(x(run) - x(a)));
+    const tap = s.category ? ` data-line="${esc(s.category)}" tabindex="0"` : s.more ? ' data-small="1" tabindex="0"' : '';
+    const title = s.parts ? ` title="${esc(s.parts.map((q) => `${q.label}: ${money(q.amount)}`).join('\n'))}"` : '';
+    return `<div class="wf-row ${s.kind}${tap ? ' pick' : ''}"${tap}${title}><span class="wf-l">${s.category ? catCell(d.codes, s.label) : esc(s.label)}${s.eating && w.spend === 'eat' ? ' <span class="chip none">actual</span>' : ''}${s.parts && s.kind === 'in' ? `<span class="sub">${esc(s.parts.map((q) => q.label).join(', '))}</span>` : ''}</span>
+      <span class="wf-t"><i style="left:${l}%;width:${wd}%"></i></span><span class="wf-v">${s.amount > 0 ? '+' : '−'}${money(Math.abs(s.amount)).replace('−', '')}</span></div>`;
+  }).join('');
+  const left = `<div class="wf-row total${w.left < 0 ? ' neg' : ''}"><span class="wf-l">Left over</span><span class="wf-t"><i style="left:${Math.min(x(0), x(w.left))}%;width:${Math.max(0.6, Math.abs(x(w.left) - x(0)))}%"></i></span><span class="wf-v">${w.left < 0 ? '−' : '+'}${money(Math.abs(w.left)).replace('−', '')}</span></div>`;
+  const sc = w.scenario;
+  const basisNote = w.spend === 'actual' ? `living lines at their average over ${monthsLabel(w.months)}`
+    : w.spend === 'eat' ? `living lines at their set budget, $0 where there is none, with ${w.eating.length ? esc(w.eating.join(', ')) : 'eating out'} kept at the ${monthsLabel(w.months)} average`
+      : 'living lines at their set budget, $0 where there is none';
+  const gap = !sc.ok
+    ? `<p class="fin-note gap">No scenario assumptions in this close, so there is no rental switch and every Money in line counts as income. The next close can add them to the Finance store: the income lines counted, the loan repayments, and the rental's rent, letting fee and holding costs.</p>`
+    : !sc.rental ? '<p class="fin-note gap">The assumptions name no rental, so there is no rental switch.</p>' : '';
+  const meta = sc.ok && sc.meta.length ? `<dl class="wf-meta">${sc.meta.map((m) => `<dt>${esc(m.label)}</dt><dd>${esc(m.value)}</dd>`).join('')}</dl>` : '';
+  return `<section class="fin-card" id="waterfall"><h2>A month, step by step</h2>
+    <p class="hint">Money in, then housing, then each living line, to what is left over. Tap a living line for its transactions.</p>
+    <div class="fin-switches">${switchHtml('s', SPENDING, w.spend, 'Spending')}${w.rental ? switchHtml('r', RENTAL, w.rental, w.rentalName) : ''}</div>
+    ${w.rental ? `<p class="fin-cap">${esc(w.rentalName)}: ${esc(w.rental === 'leased' ? 'leased at the assumed rent, less the letting fee' : w.rental === 'empty' ? 'empty, holding costs paid' : 'empty, and we pay the same rent to live elsewhere')}</p>` : ''}
+    <div class="wf" role="table" aria-label="The month as a waterfall">${rows}${left}</div>
+    <p class="hint wf-foot">Income ${sc.ok && sc.income ? 'from the lines the assumptions count' : 'from every Money in line'}, each at its ${monthsLabel(w.months)} average unless the assumptions fix it; loan repayments from the loans table${sc.ok && sc.loans ? ' as the assumptions list them' : ' (open loans)'}; ${basisNote}. One-off house costs (repairs, furniture, buying and selling), Business and moves between own accounts are left out.</p>
+    ${gap}${meta}</section>`;
+}
+
+function netChart(d, width) {
+  const rows = d.net;
+  if (!rows.length) return '<p class="fin-empty">No months yet.</p>';
+  const W = Math.max(300, width), H = 210, mt = 18, mb = 38, ml = 44, mr = 4;
+  const vals = rows.map((r) => r.net);
+  const k = (v) => { const a = Math.abs(v); return `${v < 0 ? '−' : ''}$${a >= 1e4 ? `${Math.round(a / 1e3)}k` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}k` : Math.round(a)}`; };
+  const step = niceStep((Math.max(1, ...vals) - Math.min(0, ...vals)) / 4);
+  const top = Math.ceil(Math.max(1, ...vals) / step) * step, bot = Math.floor(Math.min(0, ...vals) / step) * step;
+  const y = (v) => mt + ((top - v) / (top - bot || 1)) * (H - mt - mb);
+  const band = (W - ml - mr) / rows.length, bw = Math.min(56, band * 0.62);
+  let svg = '';
+  for (let v = bot; v <= top + 1e-9; v += step) svg += `<line class="grid${v === 0 ? ' zero' : ''}" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v)}" dy="0.32em" text-anchor="end">${compact(v)}</text>`;
+  rows.forEach((r, i) => {
+    const cx = ml + i * band + band / 2;
+    const on = r.month === d.month;
+    svg += `<g class="${r.net < 0 ? 'neg' : 'pos'}${r.complete ? '' : ' part'}${on ? ' on' : ''}"><rect x="${cx - bw / 2}" width="${bw}" y="${Math.min(y(r.net), y(0))}" height="${Math.max(1, Math.abs(y(0) - y(r.net)))}" rx="4"/>`
+      + `<text class="val" x="${cx}" y="${r.net < 0 ? y(r.net) + 13 : y(r.net) - 5}" text-anchor="middle">${k(r.net)}</text></g>`
+      + `<text x="${cx}" y="${H - 6}" text-anchor="middle"${on ? ' class="on"' : ''}>${monthShort(r.month)}${r.complete ? '' : '*'}</text>`
+      + `<rect class="hit" data-net="${esc(r.month)}" x="${ml + i * band}" y="${mt}" width="${band}" height="${H - mt - mb}"/>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Money in less money out for each month">${svg}</svg>`;
+}
+
+function netHtml(d, width) {
+  const part = d.net.find((r) => !r.complete);
+  return `<section class="fin-card" id="net"><h2>Net per month</h2>
+    <p class="hint">Money in less money out on the statements loaded, without Business or moves between own accounts. A loan repayment taken inside a loan account is not on a statement; the month above counts it.${part ? ` * ${esc(monthName(part.month))} so far.` : ''} Tap a month to choose it.</p>
+    <div class="fin-chart" id="chart-net">${netChart(d, width)}</div></section>`;
+}
+
+export function dashboardHtml(doc, d, { width = 360, openLoose = false, small = false } = {}) {
+  return dashHeroHtml(d, doc) + `<main class="fin-wrap fin-main">${waterfallHtml(d, small)}${pressureHtml(d, openLoose)}${netHtml(d, width)}
+    <p class="fin-foot">Private: served from a Cloudflare store behind Access${doc.viewer ? ` · signed in as ${esc(doc.viewer)}` : ''}. <button type="button" class="fin-link" data-view="detail">Detail: tables, transactions and the sweep ›</button></p></main>`;
+}
+
+// ---- the Detail screen ------------------------------------------------------------------
+
 function heroHtml(m, doc) {
   const p = m.params, per = m.period, b = m.budget, t = b.total;
   const title = p.month ? monthName(p.month) : 'Year to date';
@@ -321,9 +675,8 @@ function heroHtml(m, doc) {
   const ahead = count('ahead of pace'), over = count('over');
   const usedW = t.used == null ? 0 : Math.min(100, t.used * 100);
   const daysLeft = p.month && per && !per.complete ? daysInMonth(p.month) - per.days : 0;
-  const opt = (v, label, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
   return `<header class="fin-hero"><div class="fin-wrap">
-    <div class="fin-top"><span class="fin-brand"><i aria-hidden="true"></i>Finance</span>${doc.brain === false ? '' : '<a href="../#focus">Brain ↗</a>'}</div>
+    ${topHtml(p, doc)}
     <h1 id="fin-title">${esc(title)}</h1>
     <p class="fin-sub">${esc(sub)}</p>
     <div class="fin-filters" id="filters">
@@ -553,7 +906,8 @@ function navHtml(m) {
   return `<nav class="fin-nav" aria-label="Sections"><div class="fin-wrap">${links.map(([id, label]) => `<button type="button" data-jump="${id}">${label}</button>`).join('')}</div></nav>`;
 }
 
-export function pageHtml(doc, m, { width = 360, q = '', all = false } = {}) {
+export function pageHtml(doc, m, { width = 360, q = '', all = false, openLoose = false, small = false } = {}) {
+  if (m.params.view === 'dashboard') return dashboardHtml(doc, dashboardModel(doc, m.params), { width, openLoose, small });
   return heroHtml(m, doc) + navHtml(m) + `<main class="fin-wrap fin-main">${stripHtml(m)}${budgetHtml(m)}
     ${reviewHtml(doc, m.params, m.codes)}${businessHtml(m)}
     <section class="fin-card" id="transactions"><h2>Transactions</h2><p class="hint">Every row for the filters above, newest first. Tap one to allocate it.</p>
@@ -635,17 +989,27 @@ async function start(root) {
     return;
   }
   const months = monthsOf(doc.transactions.rows);
-  let q = '', all = false, last = null, cur = viewOf(doc), jumpTo = null;
+  let q = '', all = false, last = null, cur = viewOf(doc), jumpTo = null, shownView = null, openLoose = false, small = false;
   const draw = () => {
     const p = readParams(location.hash, months);
     cur = viewOf(doc);
-    const m = model(cur, p);
-    const scrollY = window.scrollY;
     const width = Math.min(root.clientWidth || 360, 1180) < 900 ? Math.max(300, (root.clientWidth || 360) - 56) : 520;
-    root.innerHTML = pageHtml(cur, m, { width, q, all });
+    // A new screen opens at its top; a redraw of the same screen keeps its place.
+    const scrollY = shownView === p.view ? window.scrollY : 0;
+    if (p.view === 'detail') {
+      const m = model(cur, p);
+      root.innerHTML = pageHtml(cur, m, { width, q, all });
+      last = m;
+      wireDetail(m);
+    } else {
+      const d = dashboardModel(cur, p);
+      root.innerHTML = dashboardHtml(cur, d, { width: Math.min(Math.max(300, (root.clientWidth || 360) - 56), 1100), openLoose, small });
+      last = d;
+      wireDashboard(d);
+    }
+    wireCommon(p);
+    shownView = p.view;
     window.scrollTo(0, scrollY);
-    last = m;
-    wire(m);
     // A jump asked for before the redraw (a budget row, "Show all months") lands after it.
     if (jumpTo) { const el = document.getElementById(jumpTo); jumpTo = null; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   };
@@ -663,13 +1027,45 @@ async function start(root) {
     t.style.left = `${Math.max(0, Math.min(box.width - t.offsetWidth, ev.clientX - box.left + 12))}px`;
     t.style.top = `${Math.max(0, ev.clientY - box.top - t.offsetHeight - 10)}px`;
   };
-  function wire(m) {
+  const SETS = { b: 'basis', s: 'spend', r: 'rental' };
+  function wireCommon(p) {
+    root.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { if (b.dataset.view !== p.view) go({ view: b.dataset.view, category: null, group: null }); }; });
+    root.querySelectorAll('[data-jump]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  }
+  function wireDashboard(d) {
+    const p = d.params;
+    root.querySelector('#f-month').onchange = (e) => go({ month: e.target.value });
+    root.querySelectorAll('[data-set]').forEach((b) => {
+      b.onclick = () => { const [k, v] = b.dataset.set.split(':'); go({ [SETS[k]]: v }); };
+    });
+    // A line taps through to its transactions on Detail: the month for the month's pressure,
+    // every month for an average or the year to date.
+    root.querySelectorAll('[data-line]').forEach((el) => {
+      el.onclick = () => {
+        const inMonth = Boolean(el.closest('#pressure')) && p.basis === 'month';
+        jumpTo = 'transactions';
+        go({ view: 'detail', category: el.dataset.line, group: null, account: null, month: inMonth ? d.month : 'all' });
+      };
+    });
+    root.querySelectorAll('[data-loose]').forEach((el) => { el.onclick = () => { openLoose = !openLoose; draw(); }; });
+    root.querySelectorAll('[data-small]').forEach((el) => { el.onclick = () => { small = !small; draw(); }; });
+    root.querySelectorAll('[data-detail]').forEach((b) => {
+      b.onclick = () => { jumpTo = b.dataset.detail; go({ view: 'detail', category: null, group: null, account: null, month: b.dataset.detail === 'review' ? 'all' : d.month }); };
+    });
+    const cn = root.querySelector('#chart-net');
+    cn.querySelectorAll('[data-net]').forEach((r) => {
+      const row = d.net.find((x) => x.month === r.dataset.net);
+      r.addEventListener('pointermove', (ev) => tip(cn, ev, [`${monthName(row.month)}${row.complete ? '' : ' so far'}`, `Money in: ${money(row.money_in)}`, `Money out: ${money(row.money_out)}`, `Net: ${money(row.net)}`]));
+      r.addEventListener('pointerleave', () => cn.querySelector('.fin-tip')?.remove());
+      r.addEventListener('click', () => go({ month: row.month }));
+    });
+  }
+  function wireDetail(m) {
     const p = m.params;
     root.querySelector('#f-month').onchange = (e) => go({ month: e.target.value === 'all' ? 'all' : e.target.value, category: null });
     root.querySelector('#f-account').onchange = (e) => go({ account: e.target.value || null });
     root.querySelectorAll('[data-group]').forEach((b) => { b.onclick = () => go({ group: b.dataset.group || null, category: null }); });
     root.querySelectorAll('[data-clear-category]').forEach((b) => { b.onclick = () => go({ category: null }); });
-    root.querySelectorAll('[data-jump]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     root.querySelectorAll('[data-all-months]').forEach((b) => { b.onclick = () => { jumpTo = 'review'; go({ month: 'all', category: null }); }; });
     root.querySelectorAll('tr[data-category]').forEach((tr) => {
       tr.onclick = () => { jumpTo = 'transactions'; go({ category: p.category === tr.dataset.category ? null : tr.dataset.category, group: null }); };
@@ -706,7 +1102,7 @@ async function start(root) {
   });
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
-    const tr = e.target.closest && e.target.closest('tr[data-txn], tr[data-category]');
+    const tr = e.target.closest && e.target.closest('tr[data-txn], tr[data-category], [data-line], [data-loose], [data-small]');
     if (tr && e.target === tr) { e.preventDefault(); tr.click(); }
   });
   let sheet = null;
