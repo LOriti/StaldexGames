@@ -336,10 +336,12 @@ export function waterfall(doc, { spend = 'actual', rental = 'leased' } = {}) {
   };
 }
 
-// Cash on hand, what the cards owe, and how many months of spending it covers with no money
-// coming in (loan repayments, holding costs and living at the actual 3-month average).
+// Cash on hand less what the cards owe, and how long it lasts two ways: at the shortfall of
+// the month the Dashboard's switches show (none when that month lands ahead), and with no
+// money coming in at all (loan repayments, holding costs and living at the actual 3-month
+// average).
 const CASH = ['Transaction', 'Offset', 'Savings'];
-export function runway(doc) {
+export function runway(doc, month = null) {
   const acc = doc.accounts.rows;
   const known = acc.filter((a) => a.latest_balance != null && a.latest_balance !== '');
   const cash = r2(sum(known.filter((a) => CASH.includes(a.type) && +a.latest_balance > 0), (a) => a.latest_balance));
@@ -347,7 +349,9 @@ export function runway(doc) {
   const w = waterfall(doc, { spend: 'actual', rental: 'empty' });
   const out = r2(w.housing + w.living);
   const net = r2(cash - cards);
-  return { cash, cards, net, out, months: out > 0 ? Math.max(0, net) / out : null, unknown: acc.length - known.length };
+  const left = month ? month.left : null;
+  return { cash, cards, net, out, months: out > 0 ? Math.max(0, net) / out : null, left,
+    shortfall: left != null && left < 0 ? Math.max(0, net) / -left : null, unknown: acc.length - known.length };
 }
 
 // ---- category codes and allocations (Brain D-152 A, D-155) ------------------------------
@@ -533,17 +537,17 @@ export function dashboardModel(doc, p) {
   const months = monthsOf(txn);
   const month = p.month || months[months.length - 1] || null;
   const reg = registry(doc);
-  return {
+  const out = {
     params: p, months, month,
     period: month ? period(txn, { month }) : null,
     codes: new Map(reg.map((r) => [r.category, r.code])),
     pressure: pressure(txn, doc.budget.rows, p.basis, month),
-    waterfall: waterfall(doc, { spend: p.spend, rental: p.rental }),
     net: netByMonth(txn),
-    runway: runway(doc),
     waiting: waiting(txn),
     last: txn.reduce((d, r) => (r.date > d ? r.date : d), ''),
   };
+  const w = waterfall(doc, { spend: p.spend, rental: p.rental });
+  return { ...out, waterfall: w, runway: runway(doc, w) };
 }
 
 function dashHeroHtml(d, doc) {
@@ -552,7 +556,9 @@ function dashHeroHtml(d, doc) {
   const basis = (PRESSURE.find(([k]) => k === p.basis) || [])[1] || '';
   const spend = (SPENDING.find(([k]) => k === w.spend) || [])[1] || '';
   const rental = w.rental ? `${w.rentalName} ${(RENTAL.find(([k]) => k === w.rental) || [])[1].toLowerCase()}` : '';
-  const lasts = rw.months == null ? 'no spending to measure against' : rw.months >= 120 ? 'covers years of spending' : `lasts ${rw.months < 10 ? (Math.floor(rw.months * 10) / 10).toFixed(1) : Math.floor(rw.months)} months of spending`;
+  const mo = (n) => (n >= 120 ? 'years' : `${n < 10 ? (Math.floor(n * 10) / 10).toFixed(1) : Math.floor(n)} months`);
+  const lasts = [rw.shortfall != null ? `lasts ${mo(rw.shortfall)} at this month's shortfall` : rw.left != null ? `grows ${money(rw.left)} a month` : '',
+    rw.months != null ? `${mo(rw.months)} with no money in` : ''].filter(Boolean).join(' · ');
   return `<header class="fin-hero"><div class="fin-wrap">${topHtml(p, doc)}
     <h1 id="fin-title">${esc(d.month ? monthName(d.month) : 'No months yet')}</h1>
     <p class="fin-sub">Statements to ${esc(dayLabel(d.last))}${doc.published ? ` · close of ${esc(dayLabel(String(doc.published).slice(0, 10)))}` : ''}</p>

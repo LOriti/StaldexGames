@@ -207,8 +207,13 @@ test('malformed assumptions are treated as absent', () => {
   assert.equal(fin.scenarioOf({ scenarios: { rental: { rent_week: 500, letting_fee_pct: 140 } } }).rental.letting_fee_pct, 100);
 });
 
-test('cash less cards, and the months it lasts with no money in', () => {
-  const r = fin.runway({ ...DASH, scenarios: SCEN });
+test('cash less cards, and how long it lasts at the shortfall of the month and with no money in', () => {
+  const doc = { ...DASH, scenarios: SCEN };
+  const short = fin.runway(doc, fin.waterfall(doc, { spend: 'actual', rental: 'rent' }));
+  assert.equal(short.left, -1100);
+  assert.ok(Math.abs(short.shortfall - 14000 / 1100) < 1e-9, 'months at the shortfall the switches show');
+  assert.equal(fin.runway(doc, fin.waterfall(doc, { spend: 'actual', rental: 'leased' })).shortfall, null, 'a month that lands ahead has no shortfall');
+  const r = fin.runway(doc);
   assert.equal(r.cash, 15000);
   assert.equal(r.cards, 1000);
   assert.equal(r.net, 14000);
