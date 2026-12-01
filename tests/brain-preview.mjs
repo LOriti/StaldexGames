@@ -159,6 +159,10 @@ const FINANCE = {
     { code: 'ENT', name: 'Entertainment' }, { code: 'BUS', name: 'Business' }, { code: 'T', name: 'Between own accounts' }, { code: 'XXX', name: 'To sort' },
   ], meta: [] },
   rulings: { schema: 'brain-finance-rulings/1', items: {} },
+  // The Dashboard's assumptions (Brain DEV-61201.01, D-166 A), made up.
+  scenarios: { schema: 'brain-finance-scenarios/1', income: ['Wages', 'Rebates'], loans: [{ loan: 'Home ••0009' }], eating_out: ['Eating out'],
+    rental: { name: 'Synthetic St', rent_week: 550, letting_fee_pct: 9, holding: [{ label: 'Rates and water', monthly: 220 }, { label: 'Landlord insurance', monthly: 90 }] },
+    meta: [{ label: 'Rent', value: 'Synthetic appraisal' }] },
   loans: { rows: [{ loan: 'Home ••0009', property: 'Synthetic St', status: 'Open', balance: 640000, as_at: '2026-11-14', rate: 6.1, repayment_now: 4200, repayment_from_15_dec: 4300, last_interest: 3250, note: 'Synthetic' }], meta: [] },
 };
 
@@ -246,6 +250,45 @@ async function pickLens(lens) {
 async function financeShots() {
   await page.goto(`${base}/brain/finance/`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#tiles', { timeout: 10_000 }).catch(() => problems.push('the Finance tab never rendered'));
+  // The Dashboard opens first (Brain DEV-61201.01, D-165 A).
+  await settle(); await shot('finance-dashboard');
+  for (const id of ['waterfall', 'pressure', 'net']) {
+    if (!(await page.locator(`#${id}`).count())) problems.push(`the Dashboard has no #${id}`);
+  }
+  if (await page.locator('#transactions').count()) problems.push('the Dashboard carries the transactions table');
+  if ((await page.locator('#waterfall .wf-row').count()) < 4) problems.push('the waterfall has too few steps');
+  const landed = async () => (await page.locator('#waterfall .wf-row.total .wf-v').textContent()).trim();
+  // A close without scenario assumptions has no rental switch, and says so (a real close
+  // drawn with --finance-data may not carry them yet).
+  const rental = (await page.locator('[data-set="r:rent"]').count()) > 0;
+  if (!rental && !FINANCE_REAL) problems.push('the synthetic close has no rental switch');
+  if (!rental && !(await page.locator('#waterfall .gap').count())) problems.push('no rental switch, and no note saying why');
+  if (rental) {
+    const leased = await landed();
+    await page.locator('[data-set="r:rent"]').click(); await settle();
+    if ((await landed()) === leased) problems.push('the rental switch did not move the month');
+    await page.locator('#waterfall').scrollIntoViewIfNeeded(); await shot('finance-waterfall-rent');
+  }
+  await page.locator('[data-set="s:budget"]').click(); await settle();
+  if (!/s=budget/.test(await page.evaluate(() => location.hash))) problems.push('the spending switch is not in the hash');
+  await page.locator('#waterfall').scrollIntoViewIfNeeded(); await shot('finance-waterfall-budget');
+  if (rental) await page.locator('[data-set="r:leased"]').click();
+  await page.locator('[data-set="s:actual"]').click(); await settle();
+  await page.locator('#pressure').scrollIntoViewIfNeeded(); await shot('finance-pressure');
+  await page.locator('[data-set="b:3m"]').click(); await settle();
+  if (await page.locator('[data-loose]').count()) {
+    await page.locator('[data-loose]').click(); await settle();
+    if (!(await page.locator('#pressure tr.sub-row').count())) problems.push('the no-budget row did not open');
+  }
+  await page.locator('#pressure').scrollIntoViewIfNeeded(); await shot('finance-pressure-3m');
+  await page.locator('#net').scrollIntoViewIfNeeded(); await shot('finance-net');
+  // A pressure line opens its transactions on Detail.
+  await page.locator('#pressure tr[data-line]').first().click(); await settle();
+  const hash = await page.evaluate(() => location.hash);
+  if (!/v=detail/.test(hash) || !/c=/.test(hash)) problems.push('a pressure line did not open its transactions on Detail');
+  await shot('finance-line-detail');
+  await page.goto(`${base}/brain/finance/#v=detail`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#budget', { timeout: 10_000 }).catch(() => problems.push('the Detail screen never rendered'));
   await settle(); await shot('finance-top');
   for (const id of ['budget', 'by-month', 'by-category', 'loans', 'review', 'transactions', 'statements']) {
     if (!(await page.locator(`#${id}`).count())) problems.push(`Finance has no #${id}`);

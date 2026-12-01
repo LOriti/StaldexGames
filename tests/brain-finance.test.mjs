@@ -122,6 +122,125 @@ test('the page escapes what the data says', () => {
   assert.match(html, /categorise\.py/);
 });
 
+// ---- the Dashboard (Brain DEV-61201.01) ------------------------------------------------
+
+// Four complete months and a part month, so the 3-month average is August to October.
+const DASH_TXN = [];
+for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) {
+  DASH_TXN.push(t(`W${m}`, `${m}-15`, 'Money in', 'Wages', 6000), t(`G${m}`, `${m}-10`, 'Money in', 'Gift', m === '2026-10' ? 300 : 0),
+    t(`F${m}`, `${m}-12`, 'Living', 'Food', -900), t(`E${m}`, `${m}-20`, 'Living', 'Eating out', -400),
+    t(`H${m}`, `${m}-05`, 'Housing', 'Repairs', -50), t(`O${m}`, `${m}-06`, 'Own accounts', 'Transfer', -1000),
+    t(`B${m}`, `${m}-07`, 'Business', 'Acme expenses to forward', -70));
+}
+DASH_TXN.push(t('N1', '2026-11-05', 'Living', 'Food', -100));
+const DASH = {
+  ...DOC, transactions: { rows: DASH_TXN, meta: [] },
+  budget: { rows: [{ category: 'Food', monthly_budget: 1000 }, { category: 'Eating out', monthly_budget: 0 }, { category: 'Fun', monthly_budget: 200 }], meta: [] },
+  accounts: { rows: [...DOC.accounts.rows,
+    { account: 'Card ••0004', owner: 'Owner', type: 'Card', status: 'Loaded', loaded_to: '2026-11-05', latest_balance: -1000, offset: 'No', note: '' },
+    { account: 'Savings ••0005', owner: 'Owner', type: 'Savings', status: 'Missing', loaded_to: '', latest_balance: null, offset: 'No', note: '' }], meta: [] },
+  loans: { rows: [...DOC.loans.rows, { loan: 'Old ••0008', status: 'Closed 1 Oct', balance: 0, rate: 6, repayment_now: 0, last_interest: 0, note: '' }], meta: [] },
+};
+const SCEN = {
+  schema: 'brain-finance-scenarios/1',
+  income: ['Wages'],
+  loans: [{ loan: 'Home ••0009' }],
+  rental: { name: 'Synth St', rent_week: 600, letting_fee_pct: 10, holding: [{ label: 'Rates', monthly: 150 }, { label: 'Insurance', monthly: 50 }] },
+  meta: [{ label: 'Rent', value: 'Synthetic appraisal' }],
+};
+const left = (doc, o) => fin.waterfall(doc, o).left;
+
+test('complete months, the 3-month average and net per month', () => {
+  assert.deepEqual(fin.completeMonths(DASH_TXN), ['2026-07', '2026-08', '2026-09', '2026-10']);
+  assert.deepEqual(fin.averageMonths(DASH_TXN), ['2026-08', '2026-09', '2026-10']);
+  assert.deepEqual(fin.averageMonths(TXN), ['2026-07'], 'fewer complete months: as many as there are');
+  const net = fin.netByMonth(DASH_TXN);
+  assert.deepEqual(net[3], { month: '2026-10', money_in: 6300, money_out: 1350, net: 4950, complete: true }, 'own-account moves and Business are left out');
+  assert.equal(net[4].complete, false);
+});
+
+test('budget pressure sorts by dollars over and groups the lines with no budget', () => {
+  const m = fin.pressure(DASH_TXN, DASH.budget.rows, 'month', '2026-10');
+  assert.deepEqual(m.rows.map((r) => [r.category, r.over]), [['No budget line', 400], ['Food', -100], ['Fun', -200]]);
+  assert.deepEqual(m.rows[0].loose.map((r) => r.category), ['Eating out']);
+  assert.equal(m.over, 400);
+  assert.equal(m.over_lines, 1, 'a grouped row counts its lines');
+  const avg = fin.pressure(DASH_TXN, DASH.budget.rows, '3m');
+  assert.deepEqual(avg.months, ['2026-08', '2026-09', '2026-10']);
+  assert.equal(avg.rows.find((r) => r.category === 'Food').actual, 900);
+  const ytd = fin.pressure(DASH_TXN, DASH.budget.rows, 'ytd');
+  assert.ok(ytd.rows.find((r) => r.category === 'Food').budget > 4000, 'the year to date budgets every month in it');
+  const over = fin.pressure(DASH_TXN, [{ category: 'Food', monthly_budget: 500 }], 'month', '2026-10');
+  assert.deepEqual(over.rows.map((r) => r.category), ['Food', 'No budget line']);
+  assert.equal(over.over, 800);
+});
+
+test('the waterfall without assumptions counts every Money in line and the open loans, and says so', () => {
+  const w = fin.waterfall(DASH);
+  assert.equal(w.assumed, false);
+  assert.equal(w.rental, null);
+  assert.equal(w.money_in, 6100, 'every Money in line at its 3-month average');
+  assert.deepEqual(w.steps.filter((s) => s.kind === 'housing').map((s) => [s.label, s.amount]), [['Home ••0009 repayment', -3000]], 'closed loans and one-off repairs left out');
+  assert.equal(w.left, 6100 - 3000 - 1300);
+  const html = fin.dashboardHtml(DASH, fin.dashboardModel(DASH, fin.readParams('', fin.monthsOf(DASH_TXN))));
+  assert.match(html, /No scenario assumptions in this close/);
+  assert.ok(!html.includes('data-set="r:'), 'no rental switch without a rental');
+});
+
+test('the waterfall follows the spending and rental switches', () => {
+  const doc = { ...DASH, scenarios: SCEN };
+  assert.equal(left(doc, { spend: 'actual', rental: 'leased' }), 6000 - 3000 - 200 + 2340 - 1300);
+  assert.equal(left(doc, { spend: 'actual', rental: 'empty' }), 6000 - 3000 - 200 - 1300);
+  assert.equal(left(doc, { spend: 'actual', rental: 'rent' }), 6000 - 3000 - 200 - 2600 - 1300, 'the same rent paid elsewhere');
+  assert.equal(left(doc, { spend: 'budget', rental: 'empty' }), 6000 - 3000 - 200 - 1200, 'strict budget: $0 on a line with none');
+  assert.equal(left(doc, { spend: 'eat', rental: 'empty' }), 6000 - 3000 - 200 - 1200 - 400, 'eating out at its actual average');
+  const w = fin.waterfall({ ...doc, scenarios: { ...SCEN, income: [{ category: 'Wages', monthly: 7000 }], loans: [{ loan: 'Home ••0009', monthly: 3100 }], eating_out: ['Food'] } }, { spend: 'eat', rental: 'empty' });
+  assert.equal(w.money_in, 7000, 'a fixed income figure wins over the average');
+  assert.equal(w.steps.find((s) => s.kind === 'housing').amount, -3100);
+  assert.equal(w.living, 1200, 'Food at its budget, which is above its average; Eating out named by the assumptions is not counted');
+  assert.deepEqual(w.steps.map((s) => s.kind), ['in', 'housing', 'housing', 'living', 'living']);
+});
+
+test('malformed assumptions are treated as absent', () => {
+  assert.equal(fin.scenarioOf({ scenarios: 'x' }).ok, false);
+  assert.equal(fin.scenarioOf({ scenarios: { rental: { rent_week: 0 } } }).rental, null);
+  assert.equal(fin.scenarioOf({ scenarios: { rental: { rent_week: 500, letting_fee_pct: 140 } } }).rental.letting_fee_pct, 100);
+});
+
+test('cash less cards, and the months it lasts with no money in', () => {
+  const r = fin.runway({ ...DASH, scenarios: SCEN });
+  assert.equal(r.cash, 15000);
+  assert.equal(r.cards, 1000);
+  assert.equal(r.net, 14000);
+  assert.equal(r.out, 3000 + 200 + 1300, 'repayments, holding costs and actual living; no rent counted in');
+  assert.ok(Math.abs(r.months - 14000 / 4500) < 1e-9);
+  assert.equal(r.unknown, 1, 'an account with no balance is named, not counted as zero');
+});
+
+test('the hash carries the screen and the switches; bad values fall back', () => {
+  const months = fin.monthsOf(DASH_TXN);
+  const p = fin.readParams('#v=detail&m=2026-09&b=3m&s=eat&r=rent', months);
+  assert.deepEqual([p.view, p.month, p.basis, p.spend, p.rental], ['detail', '2026-09', '3m', 'eat', 'rent']);
+  const d = fin.readParams('#b=x&s=y&r=z', months);
+  assert.deepEqual([d.view, d.basis, d.spend, d.rental], ['dashboard', 'month', 'actual', 'leased']);
+  assert.equal(fin.writeParams(p), '#v=detail&m=2026-09&b=3m&s=eat&r=rent');
+  assert.equal(fin.writeParams(d), '#m=2026-11', 'defaults stay out of the hash');
+});
+
+test('the Dashboard draws its parts and escapes what the data says', () => {
+  const doc = { ...DASH, scenarios: { ...SCEN, rental: { ...SCEN.rental, name: '<b>Synth</b>' } },
+    transactions: { rows: [...DASH_TXN, t('X1', '2026-10-30', 'Living', '<img src=x onerror=alert(1)>', -5)], meta: [] } };
+  const p = fin.readParams('', fin.monthsOf(doc.transactions.rows));
+  const html = fin.pageHtml(doc, { params: p });
+  for (const id of ['tiles', 'waterfall', 'pressure', 'net']) assert.match(html, new RegExp(`id="${id}"`));
+  assert.ok(!html.includes('<img src=x') && !html.includes('<b>Synth'));
+  assert.match(html, /data-set="r:rent"/);
+  assert.match(html, /data-view="detail"/);
+  assert.ok(!html.includes('id="transactions"'), 'the tables are on Detail');
+  const detail = fin.pageHtml(doc, fin.model(doc, { ...p, view: 'detail' }));
+  for (const id of ['budget', 'review', 'business', 'transactions', 'loans', 'statements']) assert.match(detail, new RegExp(`id="${id}"`));
+});
+
 // ---- the Worker route -----------------------------------------------------------------
 
 const TEAM = 'team.cloudflareaccess.com';
