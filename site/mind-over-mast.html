@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mind Over Mast</title>
+<meta name="description" content="Mind Over Mast: a pirate game. The kraken smashed your ship to splinters. Rebuild it with your mind before the pieces sink, then sail it to the next island.">
+<meta name="theme-color" content="#0b2b3a">
+<style>
+/* Mind Over Mast — one canvas (the sea), a DOM HUD on top, and parchment cards for menus.
+   Night-sea palette: deep teal water, dusk sky, parchment cards, gold plunder, mind-glow teal. */
+:root{--ink:#24170e;--parch:#f3e6c4;--parch2:#e6d3a3;--gold:#e0b04a;--mind:#9ef0e6;--deep:#0b2b3a;--blood:#a8322a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--deep);overflow:hidden;font-family:Georgia,'Times New Roman',serif;color:var(--parch);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;pointer-events:none;font-size:14px}
+.pill{background:rgba(8,22,30,.72);border:1px solid rgba(158,240,230,.25);border-radius:999px;padding:5px 11px;white-space:nowrap;line-height:1.2}
+.bar{display:flex;align-items:center;gap:7px}
+.bar i{display:block;width:84px;height:8px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
+.bar b{display:block;height:100%;width:50%;background:var(--mind);border-radius:5px;transition:background .2s}
+.bar b.low{background:#ff8a6a}
+#hTime.low{background:#a8322a;color:#fff;border-color:#ff8a6a}
+#hProg b{background:var(--gold)}
+.sp{flex:1}
+#hud button{pointer-events:auto}
+button{font:inherit;cursor:pointer;border-radius:999px;border:2px solid var(--ink);background:var(--gold);color:var(--ink);padding:7px 14px;font-weight:bold}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--mind);outline-offset:2px}
+button.ghost{background:transparent;color:inherit;border-color:currentColor}
+#hud button.round{width:34px;height:34px;padding:0;background:rgba(8,22,30,.72);color:var(--parch);border:1px solid rgba(158,240,230,.35)}
+#toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);pointer-events:none;text-align:center;font-size:16px;text-shadow:0 2px 6px #000;opacity:0;transition:opacity .25s;white-space:nowrap}
+#toast.on{opacity:1}
+#dave{position:fixed;left:10px;top:calc(52px + env(safe-area-inset-top));max-width:min(320px,44vw);background:var(--parch);color:var(--ink);border:2px solid var(--ink);border-radius:10px;padding:6px 10px 8px;font-weight:bold;font-size:15px;line-height:1.3;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#dave b{display:block;font-size:11px;letter-spacing:.3px;color:#9c2b23;font-weight:bold}
+#dave span{display:block}
+#ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(3,12,18,.55)}
+#ov.on{display:flex}
+.card{background:var(--parch);color:var(--ink);border-radius:6px;max-width:440px;width:100%;max-height:calc(100% - 20px);overflow:auto;padding:22px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.5),inset 0 0 0 2px var(--parch2),inset 0 0 40px rgba(140,100,40,.25);-webkit-user-select:text;user-select:text}
+.card h1{font-size:30px;margin:0 0 4px;letter-spacing:.5px}
+.card h2{font-size:22px;margin:0 0 8px}
+.card p{margin:8px 0;line-height:1.45}
+.card .sub{color:#6d5634;font-style:italic;margin-top:0}
+.card ul{padding-left:20px;margin:8px 0;line-height:1.5}
+.card table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
+.card td{padding:4px 2px;border-bottom:1px solid rgba(36,23,14,.15)}
+.card td:last-child{text-align:right;color:#5d4526}
+.card .no{color:var(--blood)}
+.card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.card .shop{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(36,23,14,.15)}
+.card .shop small{display:block;color:#6d5634}
+.card a{color:var(--ink)}
+.card .mode{display:block;width:100%;text-align:left;border-radius:6px;background:#fbf3dc;border:2px solid #b49a64;padding:9px 12px;margin:6px 0;font-weight:normal}
+.card .mode b{display:block;font-size:16px}.card .mode small{display:block;color:#5d4526;font-size:13px;line-height:1.35;margin-top:2px}
+.card [aria-pressed=true]{background:var(--gold);border-color:var(--ink)}
+.card .chips{display:flex;flex-wrap:wrap;gap:6px}.card .chip{background:#fbf3dc;border:2px solid #b49a64;padding:6px 12px;min-height:40px}
+.card .note{background:#f7dfae;border-radius:6px;padding:8px 10px}
+.card .lbl{font-weight:bold;margin:14px 0 4px}.card .fine{font-size:13px;color:#6d5634;margin-top:12px}
+.card kbd{font-family:inherit;border:1px solid #9b8456;border-radius:3px;padding:0 4px;font-size:13px}
+.hide{display:none!important}
+@media (max-width:420px){#hud{font-size:12px}.bar i{width:56px}.pill{padding:4px 8px}#toast{top:calc(100px + env(safe-area-inset-top));font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="sea" aria-label="The sea. Press and hold floating pieces to move them with your mind."></canvas>
+<div id="hud" class="hide">
+  <div class="pill" id="hLevel">Skiff</div>
+  <div class="pill bar" id="hFocusWrap"><span>Focus</span><i><b id="hFocus"></b></i></div>
+  <div class="pill" id="hTime">Storm 1:00</div>
+  <div class="pill" id="hHp"></div>
+  <div class="pill bar" id="hProgWrap"><span>Voyage</span><i><b id="hProg"></b></i></div>
+  <div class="pill" id="hGold">◉ 0</div>
+  <span class="sp"></span>
+  <button id="bTurn" type="button" aria-label="Turn the held piece a quarter turn">↻ Turn</button>
+  <button id="bSail" type="button">⛵ Set sail</button>
+  <button id="bHelp" class="round" type="button" aria-label="How to play (pauses)">?</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="dave" class="hide" role="status" aria-live="assertive"><b>Captain Dave</b><span id="daveTxt"></span></div>
+<div id="ov"><div class="card" id="card" role="dialog" aria-modal="true"></div></div>
+<script>
+'use strict';
+/* ---------- canvas & world ---------- */
+let W = 520, H = 800, LW = 520, LH = 800;               // world units; H grows on tall screens
+const cv = document.getElementById('sea'), ctx = cv.getContext('2d');
+let dpr = 1, cw = 0, ch = 0, scale = 1, offX = 0, offY = 0;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- save ---------- */
+const SKEY = 'mindOverMast.v1';
+let SAILCOL = '#efe2c0';
+const freshSave = () => ({ levels: { classic: 0, haunted: 0, free: 0 }, mode: 'fleet', gold: 0, up: { reach: 0, calm: 0, sense: 0 }, best: 0, fleet: null, fleetBest: 0 });
+let save = freshSave();
+try {
+  const s = JSON.parse(localStorage.getItem(SKEY) || 'null');
+  if (s) {
+    save = Object.assign(save, s);
+    save.up = Object.assign({ reach: 0, calm: 0, sense: 0 }, s.up || {});
+    save.levels = Object.assign({ classic: 0, haunted: 0, free: 0 }, s.levels || {});
+    if (typeof s.level === 'number' && !s.levels) save.levels.classic = s.level; // saves from before the ways to play
+    delete save.level;
+  }
+} catch (e) {}
+function persist() { try { localStorage.setItem(SKEY, JSON.stringify(save)); } catch (e) {} }
+
+/* ---------- part types ---------- */
+const PT = {
+  plank: { wt: 1, name: 'Hull plank' }, keel: { wt: 1.4, name: 'Keel' }, rail: { wt: 0.9, name: 'Railing' },
+  cannon: { wt: 1.5, name: 'Cannon' }, mast: { wt: 1.8, name: 'Mast' }, sail: { wt: 1.1, name: 'Sail' },
+  jib: { wt: 0.8, name: 'Jib' }, nest: { wt: 0.7, name: "Crow's nest" }, wheel: { wt: 0.7, name: 'Wheel' },
+  flag: { wt: 0.4, name: 'Flag' },
+  chest: { wt: 1.4, name: 'Treasure chest', junk: true, w: 44, h: 34 },
+  barrel: { wt: 1, name: 'Water barrel', junk: true, w: 30, h: 40 },
+  boot: { wt: 0.3, name: 'Old boot', junk: true, w: 34, h: 30 }
+};
+const SHIPS = ['Skiff', 'Sloop', 'Brigantine', 'Galleon'];
+const ISLES = ['Gull Rock', 'Saltbone Cay', 'Lantern Isle', 'Port Mirage', 'Hollow Reef', 'Widow’s Spit', 'Brass Lagoon', 'Fogmother Key', 'Last Biscuit Isle', 'Cay of Whispers'];
+function shipName(L) { return L > 3 ? 'Galleon ' + '★'.repeat(Math.min(5, L - 3)) : SHIPS[L]; }
+
+function makeShip(L) {
+  const li = Math.min(L, 3);
+  const rows = [2, 3, 3, 4][li], bw = [200, 240, 280, 320][li], m = [1, 1, 2, 3][li], mh = [150, 185, 205, 225][li], cn = [0, 1, 2, 4][li];
+  const S = []; const add = (t, cx, cy, w, h) => S.push({ t, cx, cy, w, h, filled: false });
+  add('keel', 0, 20 * rows + 9, bw - 20 * rows - 10, 18);
+  for (let i = rows - 1; i >= 0; i--) add('plank', 0, 20 * i + 10, bw - 20 * i, 20);
+  if (li >= 1) add('rail', 0, -8, bw - 6, 16);
+  for (let i = 0; i < cn; i++) { const span = bw * 0.6; add('cannon', cn === 1 ? -bw * 0.18 : -span / 2 + span * i / (cn - 1), 30, 34, 14); }
+  const xs = m === 1 ? [8] : m === 2 ? [-bw * 0.2, bw * 0.2] : [-bw * 0.3, 0, bw * 0.3];
+  const hs = xs.map((x, i) => m === 3 ? (i === 1 ? mh : mh * 0.85) : m === 2 ? (i === 0 ? mh : mh * 0.9) : mh);
+  xs.forEach((x, i) => add('mast', x, -hs[i] / 2, 8 + 2 * li, hs[i]));
+  const sw = m === 1 ? Math.min(150, bw * 0.6) : (bw / m) * 0.95;
+  xs.forEach((x, i) => add('sail', x + 4, -hs[i] * 0.58, Math.round(sw), Math.round(hs[i] * 0.56)));
+  if (li >= 1) add('jib', -bw / 2 - 4, -mh * 0.42, 72, Math.round(mh * 0.55));
+  const fi = m === 3 ? 1 : 0;
+  if (li >= 2) add('nest', xs[fi], -hs[fi] + 4, 30, 16);
+  if (li >= 1) add('wheel', bw / 2 - 34, -30, 34, 34);
+  add('flag', xs[fi] + 17, -hs[fi] - 8, 30, 20);
+  return { L, li, name: shipName(L), rows, bw, mastH: mh, slots: S, x: W / 2, y: 0 };
+}
+
+/* ---------- game state ---------- */
+const G = {
+  phase: 'title', paused: false, t: 0, ship: null, pieces: [], parts: [], ripples: [],
+  focus: 100, focusMax: 100, regenWait: 0, dazed: 0, storm: 60, stormMax: 60, held: null,
+  pointer: { x: 0, y: 0, down: false, id: null, sx: 0, shipSX: 0 }, shake: 0, crashT: 0,
+  earned: 0, lost: 0, st: null, seaY: 420, doneT: -1, pulseCD: 0, rot: false, landWorld: false, dx0: 40, dx1: 480, rotKey: 0, capt: null, L: 0, minds: new Map(), free: [], hover: null, liveList: 0, titleFocus: null
+};
+window.__mom = { G, get save() { return save; }, toScreen: (x, y) => [offX + x * scale, offY + y * scale] };
+
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1); cw = innerWidth; ch = innerHeight;
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  const land = LAB.mode === 'fleet' && cw > ch;
+  if (land) { LH = 560; LW = clamp(Math.round(LH * cw / ch), 760, 1300); } else { LW = 520; LH = Math.max(800, Math.min(1300, LW * ch / cw)); }
+  G.landWorld = land;
+  if (G.rot) { W = LH; H = LW; } else { W = LW; H = LH; }
+  scale = Math.min(cw / LW, ch / LH); offX = (cw - LW * scale) / 2; offY = (ch - LH * scale) / 2;
+  layout();
+}
+function layout() {
+  if (G.rot) return;
+  G.dx0 = G.landWorld ? 210 : 40; G.dx1 = W - 40;
+  if (!G.ship) return;
+  if (G.landWorld) { G.ship.x = Math.round(W * 0.6); G.ship.y = Math.round(H * 0.54); }
+  else { G.ship.x = W / 2; G.ship.y = 330 + (H - 800) * 0.22; }
+  G.seaY = G.ship.y + G.ship.rows * 20 * 0.55 + 6;
+  for (const p of G.pieces) { p.homeY = clamp(p.homeY || 0, G.seaY + 45, H - 35); if (p.state === 'sea') p.x = clamp(p.x, G.dx0, G.dx1); }
+}
+const regionTop = () => G.seaY + 50, regionBot = () => H - 40;
+
+/* ---------- drawing helpers ---------- */
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function mixC(a, b, t) { const A = hex(a), B = hex(b); return 'rgb(' + A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',') + ')'; }
+
+/* Draws one part centred on 0,0 (unrotated). g: 0 normal, 1 ghost slot, 2 ghost slot highlighted. */
+function drawPart(t, w, h, g) {
+  const c = ctx, gh = g > 0, hw = w / 2, hh = h / 2;
+  const F = col => gh ? (g === 2 ? 'rgba(158,240,230,0.42)' : 'rgba(158,240,230,0.12)') : col;
+  c.lineJoin = 'round';
+  c.lineWidth = gh ? 1.5 : 2;
+  c.strokeStyle = gh ? (g === 2 ? 'rgba(210,255,250,0.95)' : 'rgba(158,240,230,0.55)') : '#2a1a10';
+  c.setLineDash(gh ? [5, 4] : []);
+  const fs = (col) => { c.fillStyle = F(col); c.fill(); c.stroke(); };
+  switch (t) {
+    case 'plank': {
+      c.beginPath(); c.moveTo(-hw, -hh); c.lineTo(hw, -hh); c.lineTo(hw - 10, hh); c.lineTo(-hw + 10, hh); c.closePath(); fs('#8b5a33');
+      if (!gh) { c.strokeStyle = 'rgba(40,20,8,.35)'; c.lineWidth = 1; c.beginPath(); for (let x = -hw + 34; x < hw - 20; x += 48) { c.moveTo(x, -hh + 3); c.lineTo(x, hh - 3); } c.moveTo(-hw + 16, -1); c.lineTo(hw - 40, 1); c.stroke(); c.fillStyle = '#d9b07a'; for (const x of [-hw + 14, hw - 14]) { c.beginPath(); c.arc(x, 0, 1.8, 0, 7); c.fill(); } }
+      break;
+    }
+    case 'keel': {
+      c.beginPath(); c.moveTo(-hw, -hh); c.lineTo(hw, -hh); c.quadraticCurveTo(hw - 4, hh, hw - 26, hh); c.lineTo(-hw + 26, hh); c.quadraticCurveTo(-hw - 4, hh, -hw, -hh); c.closePath(); fs('#5e3a20');
+      if (!gh) { c.strokeStyle = 'rgba(255,220,170,.18)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-hw + 20, -2); c.lineTo(hw - 20, -2); c.stroke(); }
+      break;
+    }
+    case 'rail': {
+      if (gh) { rr(-hw, -hh, w, h, 3); fs(''); break; }
+      c.fillStyle = '#6a4224'; rr(-hw, -hh, w, 5, 2); c.fill(); c.stroke(); rr(-hw, hh - 4, w, 4, 2); c.fill(); c.stroke();
+      for (let x = -hw + 6; x < hw - 2; x += 14) { rr(x - 1.5, -hh + 4, 3, h - 7, 1); c.fill(); }
+      break;
+    }
+    case 'cannon': {
+      if (gh) { rr(-hw, -hh, w, h, 4); fs(''); break; }
+      c.fillStyle = '#1a0f08'; rr(-hw + 10, -hh - 2, 20, h + 4, 2); c.fill();
+      c.fillStyle = '#26262e'; rr(-hw, -4.5, w - 4, 9, 4); c.fill(); c.stroke();
+      c.fillStyle = '#3c3c48'; rr(-hw - 1, -6, 6, 12, 2); c.fill(); c.stroke();
+      break;
+    }
+    case 'mast': {
+      rr(-hw, -hh, w, h, Math.min(4, hw)); if (!gh) { const g2 = c.createLinearGradient(-hw, 0, hw, 0); g2.addColorStop(0, '#6b4423'); g2.addColorStop(0.5, '#a0703f'); g2.addColorStop(1, '#5d3a1d'); c.fillStyle = g2; c.fill(); c.stroke(); c.fillStyle = '#3b2412'; for (let y = -hh + 30; y < hh - 10; y += 46) c.fillRect(-hw - 1, y, w + 2, 3); } else fs('');
+      break;
+    }
+    case 'sail': {
+      c.beginPath(); c.moveTo(-hw, -hh + 6); c.quadraticCurveTo(0, -hh + 2, hw, -hh + 6); c.quadraticCurveTo(hw + w * 0.14, 0, hw - 4, hh); c.quadraticCurveTo(0, hh - 10, -hw + 4, hh); c.quadraticCurveTo(-hw + w * 0.12, 0, -hw, -hh + 6); c.closePath(); fs(SAILCOL);
+      if (!gh) {
+        c.strokeStyle = 'rgba(120,90,50,.35)'; c.lineWidth = 1; c.beginPath();
+        for (const f of [-0.33, 0, 0.33]) { c.moveTo(f * w, -hh + 5); c.quadraticCurveTo(f * w + w * 0.12, 0, f * w, hh - 6); }
+        c.stroke(); c.fillStyle = '#5a3a20'; c.strokeStyle = '#2a1a10'; c.lineWidth = 2; rr(-hw - 6, -hh, w + 12, 6, 3); c.fill(); c.stroke();
+      }
+      break;
+    }
+    case 'jib': {
+      c.beginPath(); c.moveTo(hw, -hh); c.lineTo(hw, hh); c.lineTo(-hw, hh); c.quadraticCurveTo(hw * 0.15, hh * 0.1, hw, -hh); c.closePath(); fs(SAILCOL);
+      if (!gh) { c.strokeStyle = 'rgba(120,90,50,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(hw, -hh * 0.2); c.lineTo(-hw * 0.4, hh); c.stroke(); }
+      break;
+    }
+    case 'nest': {
+      c.beginPath(); c.moveTo(-hw, -hh); c.lineTo(hw, -hh); c.lineTo(hw - 5, hh); c.lineTo(-hw + 5, hh); c.closePath(); fs('#7a4c28');
+      if (!gh) { c.strokeStyle = 'rgba(30,15,5,.5)'; c.lineWidth = 1; c.beginPath(); for (let x = -hw + 7; x < hw; x += 7) { c.moveTo(x, -hh); c.lineTo(x * 0.85, hh); } c.stroke(); }
+      break;
+    }
+    case 'wheel': {
+      const R = hw * 0.62;
+      if (gh) { c.beginPath(); c.arc(0, 0, hw, 0, 7); fs(''); break; }
+      c.strokeStyle = '#5a3418'; c.lineWidth = 3; c.beginPath();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + G.t * 0.0; c.moveTo(0, 0); c.lineTo(Math.cos(a) * hw, Math.sin(a) * hw); }
+      c.stroke(); c.lineWidth = 4; c.beginPath(); c.arc(0, 0, R, 0, 7); c.stroke();
+      c.fillStyle = '#c99a4a'; c.beginPath(); c.arc(0, 0, 4, 0, 7); c.fill();
+      break;
+    }
+    case 'flag': {
+      c.beginPath(); c.moveTo(-hw, -hh); c.quadraticCurveTo(0, -hh - 4, hw, -hh + 2); c.quadraticCurveTo(hw - 4, 0, hw, hh + 2); c.quadraticCurveTo(0, hh - 3, -hw, hh); c.closePath(); fs('#141418');
+      if (!gh) { c.fillStyle = '#f3e6c4'; c.beginPath(); c.ellipse(1, 0, 8, 4.6, 0, 0, 7); c.fill(); c.fillStyle = '#2bbfae'; c.beginPath(); c.arc(1, 0, 2.8, 0, 7); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(1, 0, 1.2, 0, 7); c.fill(); }
+      break;
+    }
+    case 'chest': {
+      c.beginPath(); c.moveTo(-hw, -hh * 0.15); c.lineTo(-hw, -hh + 8); c.quadraticCurveTo(0, -hh - 8, hw, -hh + 8); c.lineTo(hw, -hh * 0.15); c.closePath(); fs('#7a4320');
+      rr(-hw, -hh * 0.15, w, hh * 1.15, 3); fs('#8b4f26');
+      c.fillStyle = '#e0b04a'; c.fillRect(-hw + 7, -hh + 2, 5, h - 2); c.fillRect(hw - 12, -hh + 2, 5, h - 2); rr(-4, -hh * 0.3, 8, 10, 2); c.fill();
+      break;
+    }
+    case 'barrel': {
+      c.beginPath(); c.moveTo(-hw * 0.8, -hh); c.quadraticCurveTo(-hw * 1.25, 0, -hw * 0.8, hh); c.lineTo(hw * 0.8, hh); c.quadraticCurveTo(hw * 1.25, 0, hw * 0.8, -hh); c.closePath(); fs('#946035');
+      c.strokeStyle = '#2f2f36'; c.lineWidth = 3; c.beginPath(); c.moveTo(-hw * 0.95, -hh * 0.55); c.lineTo(hw * 0.95, -hh * 0.55); c.moveTo(-hw * 0.95, hh * 0.55); c.lineTo(hw * 0.95, hh * 0.55); c.stroke();
+      c.fillStyle = '#4aa7d8'; c.fillRect(-hw * 0.9, -4, w * 0.9, 8);
+      break;
+    }
+    case 'boot': {
+      c.beginPath(); c.moveTo(-hw * 0.2, -hh); c.lineTo(hw * 0.5, -hh); c.lineTo(hw * 0.45, hh * 0.25); c.quadraticCurveTo(hw, hh * 0.3, hw, hh); c.lineTo(-hw, hh); c.quadraticCurveTo(-hw, hh * 0.2, -hw * 0.25, hh * 0.1); c.closePath(); fs('#4a3324');
+      break;
+    }
+  }
+  c.setLineDash([]);
+}
+
+/* ---------- particles, toasts ---------- */
+function burst(x, y, n, col, sp, life, size, grav) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = rand(sp * 0.3, sp); G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.3, life: rand(life * 0.6, life), max: life, col, size: rand(size * 0.6, size), grav: grav || 0 }); }
+}
+let toastTimer = 0;
+function toast(msg, secs) { const el = $('toast'); el.textContent = msg; el.classList.add('on'); toastTimer = secs || 1.8; }
+
+/* ---------- ways to play ---------- */
+const LAB = { mode: ['fleet', 'classic', 'haunted', 'free'].includes(save.mode) ? save.mode : 'fleet' };
+function saveLab() { save.mode = LAB.mode; persist(); }
+const MODES = [
+  { k: 'fleet', name: 'Captain Dave\u2019s fleet', desc: 'Wreck after wreck, rebuild them with two thumbs before Dave runs out of patience. Every ship joins the fleet. Made for a phone held sideways.' },
+  { k: 'classic', name: 'Classic', desc: 'Rebuild the kraken\u2019s wreck from glowing outlines, then sail her to the next island.' },
+  { k: 'haunted', name: 'Haunted', desc: 'Classic, but some wreckage fights back. Shy pieces swim away, heavy ones drain your focus, flippers turn over in your grip.' },
+  { k: 'free', name: 'Free build', desc: 'No outlines. Stick pieces anywhere on the keel. A lopsided ship leans, a top-heavy one wobbles, and a bad lean rolls her over.' }
+];
+const TOUCH = (navigator.maxTouchPoints || 0) > 0;
+const HEAVY = ['mast', 'keel', 'cannon', 'chest'];
+const MINDCOL = ['#9ef0e6', '#ffd27a', '#ff9ad5'];
+const CURSE = { shy: 'shy', heavy: 'heavy', flip: 'flips', spins: 'spins', mirror: 'mirrored' };
+const isFree = () => LAB.mode === 'free';
+function needOf(p) { return 1; }
+function costMult(p) { return p.curse === 'heavy' ? 2.5 : 1; }
+function heldPieces() { return G.pieces.filter(p => p.holders && p.holders.length); }
+function angDiff(a, step) { return a - Math.round(a / step) * step; }
+function aabb(x, y, w, h, a) { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), ex = w / 2 * c + h / 2 * s, ey = w / 2 * s + h / 2 * c; return { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey }; }
+
+/* ---------- level setup ---------- */
+function startLevel() {
+  const L = G.L, li = Math.min(L, 3);
+  G.ship = makeShip(L); layout();
+  if (isFleet()) { G.ship.slots = G.ship.slots.filter(sl => sl.t !== 'flag' && sl.t !== 'nest' && sl.t !== 'wheel'); for (const sl of G.ship.slots) if (sl.t === 'cannon') { sl.w = 46; sl.h = 18; } }
+  G.pieces = []; G.parts = []; G.ripples = []; G.minds.clear(); G.free = []; G.liveList = 0;
+  G.focusMax = 100 + 25 * save.up.reach; G.focus = G.focusMax; G.dazed = 0; G.regenWait = 0;
+  G.stormMax = G.storm = Math.max(95, [80, 100, 125, 145][li] - Math.max(0, L - 3) * 8) + (LAB.mode === 'haunted' ? 15 : 0);
+  G.earned = 0; G.lost = 0; G.doneT = -1; G.pulseCD = 0;
+  const sense = 1 + 0.2 * save.up.sense;
+  const floatFor = () => (G.stormMax * rand(0.45, 0.9) + 10) * sense;
+  const base = () => ({ a: 0, va: 0, vx: 0, vy: 0, float: 0, floatMax: 0, attune: 0, bob: rand(0, 6.28), drift: rand(-7, 7), sinkT: 0, holders: [] });
+  for (const s of G.ship.slots) {
+    s.filled = true;
+    G.pieces.push(Object.assign(base(), { t: s.t, w: s.w, h: s.h, x: G.ship.x + s.cx, y: G.ship.y + s.cy, sc: 1, state: 'ship', slot: s, alpha: 1 }));
+  }
+  if (isFleet() && G.job) {
+    const parts = G.pieces.filter(p => p.t !== 'keel').sort(() => Math.random() - 0.5);
+    const n = Math.round(parts.length * Math.min(0.6, 0.15 + 0.04 * (F.n || 0))), kinds = ['shy', 'heavy', 'spins', 'mirror'];
+    for (let i = 0; i < n; i++) { parts[i].curse = kinds[i % 4]; parts[i].spin = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.0); }
+  }
+  if (LAB.mode === 'haunted') {
+    const parts = G.pieces.filter(p => p.t !== 'keel').sort(() => Math.random() - 0.5);
+    const n = Math.max(2, Math.round(parts.length * 0.4));
+    for (let i = 0; i < n; i++) { parts[i].curse = ['shy', 'heavy', 'flip'][i % 3]; parts[i].flipT = rand(1.2, 1.9); }
+  }
+  const extras = [];
+  if (!isFleet()) {
+  for (let i = 0; i < 1 + Math.floor(L / 2) && i < 4; i++) extras.push('chest');
+  for (let i = 0; i < (li >= 2 ? 2 : 1); i++) extras.push('barrel');
+  for (let i = 0; i < Math.max(isFree() ? 2 : 0, Math.min(3, L)); i++) extras.push('boot');
+  }
+  for (const t of extras) G.pieces.push(Object.assign(base(), { t, w: PT[t].w, h: PT[t].h, x: 0, y: 0, a: rand(-0.5, 0.5), sc: 0.8, state: 'hidden', alpha: 0 }));
+  const spots = [];
+  for (const p of G.pieces) {
+    let best = null, bestD = -1;
+    for (let k = 0; k < 24; k++) {
+      const x = rand(G.dx0 + 10, G.dx1 - 10), y = rand(regionTop() + 10, regionBot() - 10);
+      let d = 1e9; for (const s of spots) d = Math.min(d, Math.hypot(s.x - x, (s.y - y) * 1.3));
+      if (d > bestD) { bestD = d; best = { x, y }; }
+    }
+    spots.push(best); p.tx = best.x; p.homeY = best.y;
+    p.float = p.floatMax = floatFor();
+    p.ta = isFleet() ? rand(0, 6.283) : p.h > p.w * 2 ? (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2 + rand(-0.3, 0.3) : rand(-0.6, 0.6) + (Math.random() < 0.2 ? Math.PI : 0);
+    if (p.state === 'hidden') { p.x = p.tx; p.y = p.homeY; p.a = p.ta; }
+  }
+  G.phase = 'crash'; G.crashT = 0;
+  if (isFleet() && G.job) {
+    G.ship.name = G.job.name;
+    if (G.job.intro === 'wreck') {
+      for (const p of G.pieces) if (p.state === 'ship') { p.slot.filled = false; p.slot = null; p.state = 'hidden'; p.alpha = 0; p.x = p.tx; p.y = p.homeY; p.a = p.ta; p.sc = 0.8; }
+      G.stormMax = G.storm = Math.round(G.ship.slots.length * Math.max(3.0, 5.2 - 0.1 * (F.n || 0))); G.crashT = 3; G.phase = 'build';
+      if (false) setTimeout(() => toast(G.job.derelict ? 'A derelict skiff drifts past your ship. Make her yours.' : (G.job.own ? 'Your ' : 'The rival ') + G.job.name + ' went down here. Rebuild her.', 2.6), 50);
+    }
+  }
+  showHud(); hideOverlay();
+}
+
+function explode() {
+  G.shake = 14;
+  for (const p of [...G.pieces]) {
+    if (p.state !== 'ship') continue;
+    const s = p.slot; s.filled = false; p.slot = null;
+    if (isFree() && p.t === 'keel' && !G.free.length) {
+      G.free.push({ t: p.t, w: p.w, h: p.h, cx: s.cx, cy: s.cy, a: 0 });
+      G.pieces.splice(G.pieces.indexOf(p), 1); continue;
+    }
+    const T = rand(0.9, 1.4), g = 900;
+    p.vx = (p.tx - p.x) / T; p.vy = (p.homeY - p.y - 0.5 * g * T * T) / T;
+    p.va = (p.ta - p.a) / T; p.state = 'fall'; p.sc = 1;
+    burst(p.x, p.y, 3, '#c08850', 260, 0.9, 4, 700);
+  }
+  burst(G.ship.x, G.ship.y + 10, 30, '#e8f4f4', 300, 0.8, 4, 600);
+}
+
+/* ---------- build phase logic ---------- */
+function findTarget(p) {
+  if (PT[p.t].junk) {
+    const dx = p.x - G.ship.x, dy = p.y - (G.ship.y - 24);
+    return Math.hypot(dx, dy) < 80 ? { deck: true, x: G.ship.x, y: G.ship.y - 24 } : null;
+  }
+  let best = null, bd = 46;
+  for (const s of G.ship.slots) {
+    if (s.filled || s.t !== p.t || Math.abs(s.w - p.w) > 0.5 || Math.abs(s.h - p.h) > 0.5) continue;
+    const d = Math.hypot(G.ship.x + s.cx - p.x, G.ship.y + s.cy - p.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best ? { slot: best, x: G.ship.x + best.cx, y: G.ship.y + best.cy } : null;
+}
+function freeTouching(p) {
+  const a = aabb(p.x, p.y, p.w, p.h, p.a);
+  for (const f of G.free) {
+    const b = aabb(G.ship.x + f.cx, G.ship.y + f.cy, f.w, f.h, f.a);
+    if (a.x0 < b.x1 + 5 && a.x1 > b.x0 - 5 && a.y0 < b.y1 + 5 && a.y1 > b.y0 - 5) return true;
+  }
+  return false;
+}
+function hitPiece(p, x, y) {
+  const dx = x - p.x, dy = y - p.y, ca = Math.cos(-p.a), sa = Math.sin(-p.a);
+  const lx = dx * ca - dy * sa, ly = dx * sa + dy * ca;
+  return Math.abs(lx) < Math.max(p.w * p.sc / 2, 26) && Math.abs(ly) < Math.max(p.h * p.sc / 2, 26);
+}
+function grab(m, x, y) {
+  let best = null, bd = 1e9;
+  for (const p of G.pieces) {
+    const joinable = false;
+    if (p.state !== 'sea' && p.state !== 'fall' && !joinable) continue;
+    if (!hitPiece(p, x, y)) continue;
+    const d = Math.hypot(p.x - x, p.y - y) / Math.max(1, Math.sqrt(p.w * p.h) / 30);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best) return false;
+  if (G.dazed > 0) { toast('Your head is still spinning…', 1); return true; }
+  if (G.focus < 6) { toast('Not enough focus. Let your mind rest.', 1.2); return true; }
+  m.held = best; best.holders.push(m);
+  if (best.state !== 'held') {
+    best.state = 'held'; best.attune = 0; best.tgtKey = null; best.off = null; best.lt = null; best.ra = best.a; best.kind = 0;
+    G.pieces.splice(G.pieces.indexOf(best), 1); G.pieces.push(best);
+  }
+  burst(best.x, best.y, 8, m.col, 120, 0.6, 3);
+  return true;
+}
+function dropPiece(p) { p.holders = []; p.attune = 0; p.weak = false; if (p.y < G.seaY) p.state = 'fall'; else { p.state = 'sea'; p.homeY = clamp(p.y, regionTop(), regionBot()); } }
+function release(m) { const p = m.held; if (!p) return; m.held = null; p.holders = p.holders.filter(h => h !== m); G.regenWait = 0.35; if (!p.holders.length) dropPiece(p); }
+function dropAll() { if (!G.minds) return; for (const m of G.minds.values()) m.held = null; for (const p of heldPieces()) dropPiece(p); G.regenWait = 0.35; }
+function pulse(x, y) {
+  if (G.pulseCD > 0 || G.dazed > 0) return;
+  if (G.focus < 25) { toast('A pulse needs 25 focus.', 1); return; }
+  G.focus -= 25; G.regenWait = 0.35; G.pulseCD = 0.4;
+  G.ripples.push({ x, y, r: 0, life: 0.8 });
+  let n = 0;
+  for (const p of G.pieces) {
+    if (p.state !== 'sea') continue;
+    if (Math.hypot(p.x - x, p.y - y) < 150) { p.float = Math.min(p.float + 9, p.floatMax + 12); p.glow = 1; n++; }
+  }
+  if (n) toast('The sea lifts ' + n + (n === 1 ? ' piece' : ' pieces') + ' to the surface', 1.2);
+}
+function place(p, tgt) {
+  for (const m of p.holders) m.held = null; p.holders = [];
+  const i = G.pieces.indexOf(p); if (i >= 0) G.pieces.splice(i, 1);
+  G.regenWait = 0.25;
+  if (tgt.deck) {
+    burst(tgt.x, tgt.y, 16, '#e0b04a', 160, 0.8, 3);
+    if (p.t === 'chest') { const g = 10 + 5 * G.L; save.gold += g; G.earned += g; persist(); toast('Treasure! +' + g + ' gold'); }
+    else if (p.t === 'barrel') { G.focus = Math.min(G.focusMax, G.focus + 55); toast('Fresh water clears your head. +Focus'); }
+    else { save.gold += 1; G.earned += 1; persist(); toast('An old boot. +1 gold, for sentiment.'); }
+  } else {
+    tgt.slot.filled = true;
+    burst(tgt.x, tgt.y, 18, '#9ef0e6', 180, 0.7, 3);
+    burst(tgt.x, tgt.y, 6, '#ffe7a8', 90, 0.5, 2);
+    if (isFleet()) { G.floats.push({ x: tgt.x, y: tgt.y - 20, text: MEANING[p.t] || '', life: 1.2 }); if (G.order && G.order.t === p.t) { G.storm += 4; G.floats.push({ x: tgt.x, y: tgt.y - 42, text: '+4s', life: 1.4, gold: true }); dave('met'); G.order = null; G.orderCD = rand(6, 9); } }
+    if (G.ship.slots.every(s => s.filled)) { if (!isFleet()) toast('Shipshape! Every piece is back.', 2); G.doneT = isFleet() ? 0.5 : 1.1; }
+  }
+  updateHud();
+}
+function placeFree(p) {
+  for (const m of p.holders) m.held = null; p.holders = [];
+  const i = G.pieces.indexOf(p); if (i >= 0) G.pieces.splice(i, 1);
+  G.regenWait = 0.25;
+  if (p.t === 'chest' || p.t === 'barrel') { place(p, { deck: true, x: p.x, y: p.y }); return; }
+  const a = Math.round(p.a / (Math.PI / 2)) * (Math.PI / 2);
+  G.free.push({ t: p.t, w: p.w, h: p.h, cx: p.x - G.ship.x, cy: p.y - G.ship.y, a });
+  burst(p.x, p.y, 16, '#9ef0e6', 170, 0.7, 3);
+  if (p.t === 'boot') toast('A boot, proudly mounted.', 1.4);
+  updateHud();
+}
+function remainingParts() { return G.pieces.filter(p => !PT[p.t].junk && p.state !== 'sinking').length; }
+
+function updateHeld(p, dt) {
+  if (isFleet()) return updateHeldFleet(p, dt);
+  const n = p.holders.length, need = needOf(p), weak = n < need, wt = PT[p.t].wt * (p.curse === 'heavy' ? 1.8 : 1);
+  let px = 0, py = 0; for (const m of p.holders) { px += m.x; py += m.y; } px /= n; py /= n;
+  let tx = px, ty = py, tgt = null;
+  p.weak = weak;
+  if (p.curse === 'flip') { p.flipT -= dt; if (p.flipT <= 0) { p.a += Math.PI; p.attune = 0; p.flipT = rand(1.2, 1.9); burst(p.x, p.y, 10, '#c48cff', 140, 0.5, 3); } }
+  if (isFree()) {
+    const touching = !weak && freeTouching(p), still = Math.hypot(p.vx, p.vy) < 90;
+    p.touching = touching;
+    if (touching) { p.a = lerp(p.a, Math.round(p.a / (Math.PI / 2)) * (Math.PI / 2), Math.min(1, dt * 6)); if (still) p.attune += dt / 0.6; }
+    else p.attune = Math.max(0, p.attune - dt * 3);
+    if (p.attune >= 1) { placeFree(p); return true; }
+  } else {
+    tgt = weak ? null : findTarget(p);
+    if (tgt) {
+      const key = tgt.slot || 'deck';
+      if (p.tgtKey !== key) { p.tgtKey = key; p.attune = 0; }
+      tx = lerp(px, tgt.x, 0.75); ty = lerp(py, tgt.y, 0.75);
+      if (!tgt.deck) p.a = lerp(p.a, Math.round(p.a / (2 * Math.PI)) * 2 * Math.PI, Math.min(1, dt * 7));
+      if (tgt.deck || Math.abs(angDiff(p.a, 2 * Math.PI)) < 0.3) p.attune += dt / 0.55;
+      if (p.attune >= 1) { place(p, tgt); return true; }
+    } else { p.attune = Math.max(0, p.attune - dt * 3); p.tgtKey = null; }
+  }
+  let k = 70 / wt; if (weak) k *= 0.015; if (p.curse === 'shy') k *= 0.6;
+  const c = 2 * Math.sqrt(k) * 0.75;
+  let jx = 0, jy = 0;
+  if ((G.focus < G.focusMax * 0.25 || weak) && !RM) { const j = weak ? 140 : 60; jx = rand(-1, 1) * j; jy = rand(-1, 1) * j; }
+  p.vx += ((tx - p.x) * k - p.vx * c + jx) * dt; p.vy += ((ty - p.y) * k - p.vy * c + jy) * dt;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  p.sc = lerp(p.sc, 1, Math.min(1, dt * 5));
+  if (weak && !RM) p.a += rand(-1, 1) * dt * 3;
+  else if (!tgt && !p.touching) p.a += Math.sin(G.t * 1.7 + p.bob) * 0.15 * dt;
+  return false;
+}
+
+function updateBuild(dt) {
+  G.storm -= dt; G.pulseCD -= dt;
+  if (G.dazed > 0) G.dazed -= dt;
+  const hp = heldPieces();
+  if (hp.length) {
+    let drain = 0; for (const p of hp) drain += (5 + 9 * PT[p.t].wt) * costMult(p);
+    G.focus -= drain * dt;
+    if (G.focus <= 0) { G.focus = 0; dropAll(); G.dazed = 1.2; toast('Your grip slips! Rest a moment.', 1.4); if (isFleet()) dave('drop'); }
+    else for (const p of hp) updateHeld(p, dt);
+  } else if (G.regenWait > 0) G.regenWait -= dt;
+  else G.focus = Math.min(G.focusMax, G.focus + 22 * (1 + 0.3 * save.up.calm) * dt);
+  if (isFree()) G.liveList = lerp(G.liveList, balance().list, Math.min(1, dt * 3));
+
+  const repel = [...G.minds.values()];
+  if (G.hover && !repel.length) repel.push({ x: G.hover.x, y: G.hover.y, held: null });
+  for (let i = G.pieces.length - 1; i >= 0; i--) {
+    const q = G.pieces[i];
+    if (q.state === 'held') continue;
+    if (q.glow) q.glow = Math.max(0, q.glow - dt);
+    if (q.state === 'hidden') { if (G.crashT > 1.1) q.state = 'sea'; continue; }
+    if (q.alpha < 1 && q.state !== 'sinking') q.alpha = Math.min(1, q.alpha + dt * 1.5);
+    if (q.state === 'fall') {
+      q.vy += 900 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.a += q.va * dt;
+      if (q.x < 30 || q.x > W - 30) { q.vx *= -0.5; q.x = clamp(q.x, 30, W - 30); }
+      if (q.y > G.seaY + 6 && q.vy > 0) {
+        q.state = 'sea'; q.va = 0; q.vy *= 0.15; q.vx *= 0.2;
+        q.homeY = clamp(q.homeY && q.homeY > q.y ? q.homeY : q.y + rand(30, 90), regionTop(), regionBot());
+        burst(q.x, G.seaY + 4, 10, '#d8f3f0', 160, 0.6, 3, 500);
+      }
+    } else if (q.state === 'sea') {
+      if (!isFleet()) q.float -= dt;
+      if (q.curse === 'shy' && G.phase === 'build') {
+        for (const m of repel) { const dx = q.x - m.x, dy = q.y - m.y, d = Math.hypot(dx, dy) || 1; if (d < 120) { q.vx += dx / d * 420 * dt; q.homeY = clamp(q.homeY + dy / d * 160 * dt, regionTop(), regionBot()); } }
+        q.dashT = (q.dashT === undefined ? rand(1, 3) : q.dashT) - dt;
+        if (q.dashT <= 0) { q.dashT = rand(2, 4); const a = rand(0, 6.28); q.vx += Math.cos(a) * 130; q.homeY = clamp(q.homeY + Math.sin(a) * 70, regionTop(), regionBot()); }
+      }
+      const bob = RM ? 0 : Math.sin(G.t * 1.6 + q.bob) * 3;
+      q.vx = lerp(q.vx, q.drift, Math.min(1, dt * 0.8));
+      q.x += q.vx * dt;
+      if (q.x < G.dx0) { q.x = G.dx0; q.drift = Math.abs(q.drift); q.vx = Math.abs(q.vx); } if (q.x > G.dx1) { q.x = G.dx1; q.drift = -Math.abs(q.drift); q.vx = -Math.abs(q.vx); }
+      q.y += (q.homeY + bob - q.y) * Math.min(1, dt * 2);
+      q.sc = lerp(q.sc, 0.8, Math.min(1, dt * 2));
+      if (q.float < 8 && Math.random() < dt * 3) G.parts.push({ x: q.x + rand(-q.w * 0.3, q.w * 0.3) * q.sc, y: q.y, vx: 0, vy: -30, life: 0.8, max: 0.8, col: 'rgba(220,255,255,.7)', size: 2.5, grav: 0, ring: true });
+      if (q.float <= 0) { q.state = 'sinking'; q.sinkT = 0; }
+    } else if (q.state === 'sinking') {
+      q.sinkT += dt; q.y += 25 * dt; q.alpha = Math.max(0, 1 - q.sinkT / 0.9);
+      if (q.sinkT > 0.9) {
+        G.pieces.splice(i, 1);
+        if (!PT[q.t].junk) { G.lost++; toast(PT[q.t].name + ' sank beneath the waves'); }
+      }
+    }
+  }
+  if (G.phase !== 'build') return;
+  if (G.doneT > 0) { G.doneT -= dt; if (G.doneT <= 0) { finishBuild(); return; } }
+  else if (G.storm <= 0) { G.storm = 0; toast('The storm is here!'); finishBuild(); return; }
+  else if (!isFree() && remainingParts() === 0 && !G.ship.slots.every(s => s.filled)) { G.doneT = 0.9; toast('Nothing left to salvage.', 1.5); }
+}
+
+/* ---------- ship report ---------- */
+function shipStats() {
+  const s = G.ship.slots, n = t => s.filter(x => x.t === t).length, f = t => s.filter(x => x.t === t && x.filled).length;
+  const hullT = n('plank') + n('keel') + n('rail'), hull = f('plank') + f('keel') + f('rail');
+  const sailT = n('sail') + n('jib'), sails = f('sail') + f('jib');
+  const mastT = n('mast'), masts = f('mast');
+  const sailFrac = sailT ? (sails / sailT) * (mastT ? (0.35 + 0.65 * masts / mastT) : 1) : 0;
+  const hasWheelSlot = n('wheel') > 0;
+  return {
+    li: G.ship.li, hp: hull, hpMax: hullT, sails, sailT, masts, mastT, sailFrac,
+    speed: Math.round(70 + 160 * sailFrac),
+    steer: hasWheelSlot ? (f('wheel') ? 330 : 150) : 260, wheel: hasWheelSlot ? f('wheel') : -1,
+    cannons: f('cannon'), cannonT: n('cannon'), flag: f('flag') > 0, nest: n('nest') ? f('nest') > 0 : null,
+    placed: s.filter(x => x.filled).length, total: s.length, list: 0, wobble: 0
+  };
+}
+function balance() {
+  let sw = 0, sx = 0, sy = 0;
+  for (const f of G.free) { const w = PT[f.t].wt; sw += w; sx += w * f.cx; sy += w * f.cy; }
+  if (!sw || !G.ship) return { list: 0, comY: 0 };
+  return { list: clamp((sx / sw) / (G.ship.bw * 0.45), -1.5, 1.5), comY: sy / sw };
+}
+function freeStats() {
+  const F = G.free, s = G.ship.slots, n = t => s.filter(x => x.t === t).length;
+  const cnt = (t, ok) => F.filter(f => f.t === t && (!ok || ok(f))).length;
+  const upright = f => Math.abs(Math.sin(f.a)) < 0.1;
+  const top = Math.min(...F.map(f => aabb(f.cx, f.cy, f.w, f.h, f.a).y0));
+  const hull = cnt('plank') + cnt('keel') + cnt('rail');
+  const masts = cnt('mast', upright);
+  const sails = masts ? cnt('sail', f => f.cy < -15) + cnt('jib', f => f.cy < -15) : 0;
+  const sailT = Math.max(1, n('sail') + n('jib'));
+  const sailFrac = Math.min(1, sails / sailT) * (masts ? Math.min(1, 0.35 + 0.65 * masts / Math.max(1, n('mast'))) : 0);
+  const b = balance(), wob = b.comY < -50 ? clamp((-b.comY - 50) / 50, 0, 1.5) : 0;
+  const wheelSlot = n('wheel') > 0, wheels = cnt('wheel', f => f.cy < 10);
+  return {
+    li: G.ship.li, hp: hull, hpMax: hull, sails, sailT, masts, mastT: n('mast'), sailFrac,
+    speed: Math.round(70 + 160 * sailFrac), steer: wheelSlot ? (wheels ? 330 : 150) : 260, wheel: wheelSlot ? wheels : -1,
+    cannons: cnt('cannon'), cannonT: n('cannon'), flag: cnt('flag', f => aabb(f.cx, f.cy, f.w, f.h, f.a).y0 <= top + 12) > 0,
+    nest: n('nest') ? cnt('nest', f => f.cy < -90) > 0 : null, placed: F.length, total: F.length,
+    list: b.list, wobble: wob, boots: cnt('boot'), uprightMasts: masts, allMasts: cnt('mast')
+  };
+}
+function finishBuild() {
+  dropAll();
+  if (isFleet()) { fleetLaunch(); return; }
+  G.phase = 'report'; G.st = isFree() ? freeStats() : shipStats(); const st = G.st;
+  const yes = (ok, a, b) => ok ? a : '<span class="no">' + b + '</span>';
+  const rows = [
+    ['Hull ' + st.hp + (isFree() ? '' : '/' + st.hpMax), yes(st.hp > 0, st.hp + (st.hp === 1 ? ' hit' : ' hits') + ' before she sinks', 'won’t float')],
+    ['Sails ' + st.sails + '/' + st.sailT + ', masts ' + st.masts + '/' + st.mastT, yes(st.sailFrac > 0.5, 'speed ' + Math.round(st.sailFrac * 100) + '%', 'speed ' + Math.round(st.sailFrac * 100) + '%, a long slow trip')],
+  ];
+  if (isFree() && st.allMasts > st.uprightMasts) rows.push(['Masts lying down', '<span class="no">' + (st.allMasts - st.uprightMasts) + ' don’t count</span>']);
+  if (isFree() && st.sails < st.sailT && st.masts === 0) rows.push(['Sails', '<span class="no">need an upright mast</span>']);
+  if (st.wheel >= 0) rows.push(['Wheel', yes(st.wheel > 0, 'sharp steering', 'sluggish steering')]);
+  if (st.cannonT) rows.push(['Cannons ' + st.cannons + '/' + st.cannonT, yes(st.cannons > 0, 'fires at rivals and tentacles', 'no guns')]);
+  if (st.nest !== null) rows.push(['Crow’s nest', yes(st.nest, 'warns you of danger ahead', isFree() ? 'too low to see from' : 'no warnings')]);
+  rows.push(['Flag', yes(st.flag, 'double plunder from rivals', isFree() ? 'not at the top' : 'no fear, no bonus')]);
+  const capsize = isFree() && Math.abs(st.list) > 0.8;
+  if (isFree()) {
+    const pct = Math.round(Math.abs(st.list) * 100), side = st.list < 0 ? 'left' : 'right';
+    rows.push(['Balance', Math.abs(st.list) < 0.12 ? 'sits level' : capsize ? '<span class="no">rolls over to the ' + side + '</span>' : '<span class="no">leans ' + pct + '% ' + side + ': she drifts that way</span>']);
+    if (st.wobble > 0) rows.push(['Top-heavy', '<span class="no">rolls side to side in the swell</span>']);
+    if (st.boots) rows.push(['Boots aboard', st.boots + ', purely decorative']);
+  }
+  const ok = st.hp > 0 && !capsize;
+  const body = '<h2>The ' + G.ship.name + ', rebuilt</h2><p class="sub">' + (isFree() ? st.placed + ' pieces stuck on, your way' : st.placed + ' of ' + st.total + ' pieces back in place') + (G.lost ? ', ' + G.lost + ' lost to the deep' : '') + '.</p>' +
+    '<table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>' +
+    (ok ? '<p>Steer with a drag, or <kbd>←</kbd> <kbd>→</kbd>. Reach ' + ISLES[G.L % ISLES.length] + ' in one piece.</p><div class="row"><button data-act="sail" type="button">⚓ Hoist anchor</button></div>'
+      : '<p>' + (st.hp > 0 ? 'She rolls over before you leave the shallows. Spread the weight out over the keel.' : 'Without a single hull plank there is nothing to stand on.') + ' The kraken is circling…</p><div class="row"><button data-act="retry" type="button">Try again</button></div>');
+  if (isFleet()) {
+    const job = G.job, fb = '<div class="row">' + (ok ? '<button data-act="fleetadd" type="button">' + (job.own ? 'Back to the fleet' : '\u2691 Join the fleet') + '</button>'
+      : (F.ships.length ? '<button data-act="fleetskip" type="button">Leave her to the deep</button>' : '') + '<button data-act="retry" type="button"' + (F.ships.length ? ' class="ghost"' : '') + '>Try again</button>') + '</div>';
+    showOverlay(body.replace(/<p>Steer with[\s\S]*$|<p>(She rolls|Without)[\s\S]*$/, '') + (ok ? '<p>' + (F.ships.length >= FLEETMAX ? 'Every berth is full, so she will be sold.' : 'She sails at ' + Math.round(st.sailFrac * 100) + '% speed.') + '</p>' : '<p>She can\u2019t float like this.</p>') + fb);
+    return;
+  }
+  showOverlay(body);
+}
+
+/* ---------- sailing phase ---------- */
+var S = { x: W / 2, tx: W / 2, prog: 0, D: 3000, obs: [], balls: [], hp: 1, inv: 0, spawnT: 1, fireT: 0.6, scroll: 0, keys: 0, wake: [] };
+function startSail() {
+  const st = G.st, L = G.L;
+  Object.assign(S, { x: W / 2, tx: W / 2, prog: 0, D: 3000 + 600 * Math.min(L, 6), obs: [], balls: [], hp: st.hp, inv: 0, spawnT: 1.2, fireT: 0.6, scroll: 0, keys: 0, wake: [] });
+  G.phase = 'sail'; G.parts = []; hideOverlay(); showHud();
+}
+function objSpeed() { return 150 + G.st.speed * 0.5; }
+function spawnObs() {
+  const L = G.L, sp = objSpeed(), y0 = -sp * 1.3 - 40, r = Math.random();
+  if (r < 0.15) { const x = rand(60, W - 60); for (let i = 0; i < 4; i++) S.obs.push({ k: 'coin', x: x + Math.sin(i) * 20, y: y0 - i * 34, r: 9 }); return; }
+  if (L >= 2 && r < 0.27) { S.obs.push({ k: 'kraken', x: rand(70, W - 70), y: y0, r: 24, hp: 3, ph: rand(0, 6) }); return; }
+  if (L >= 1 && r < (isFleet() ? 0.5 : 0.45)) { const cls = isFleet() ? clamp(Math.round(rand(-0.3, 0.6 + L * 0.45)), 0, 3) : 0; S.obs.push({ k: 'rival', cls, name: RIVALS[Math.floor(Math.random() * RIVALS.length)], x: rand(60, W - 60), y: y0, r: 20 + 4 * cls, hp: 1 + cls, vx: (Math.random() < 0.5 ? -1 : 1) * rand(25, 55) / (1 + cls * 0.3) }); return; }
+  const rad = rand(16, 32), sh = []; for (let i = 0; i < 9; i++) sh.push(rand(0.75, 1.15));
+  S.obs.push({ k: 'rock', x: rand(40, W - 40), y: y0, r: rad, sh });
+}
+function updateSail(dt) {
+  const st = G.st, L = G.L, sp = objSpeed();
+  S.prog += st.speed * dt; S.scroll += sp * dt;
+  if (S.keys) S.tx = S.x + S.keys * 400;
+  const drift = (st.list || 0) * 75 + (st.wobble ? Math.sin(G.t * 2.1) * st.wobble * 90 : 0);
+  S.tx += drift * dt; G.pointer.shipSX += drift * dt;
+  S.tx = clamp(S.tx, 30, W - 30);
+  const dx = S.tx - S.x, mv = st.steer * dt; S.x += Math.abs(dx) < mv ? dx : Math.sign(dx) * mv;
+  if (S.inv > 0) S.inv -= dt;
+  const sy = H - 150;
+  if (Math.random() < dt * 20) S.wake.push({ x: S.x + rand(-6, 6), y: sy + 30, life: 1.2 });
+  for (const w of S.wake) { w.y += sp * dt * 0.8; w.life -= dt; } S.wake = S.wake.filter(w => w.life > 0);
+  S.spawnT -= dt;
+  if (S.spawnT <= 0 && S.prog < S.D - sp * 1.5) { spawnObs(); S.spawnT = Math.max(0.4, 0.95 - 0.07 * L) * rand(0.7, 1.3); }
+  if (st.cannons > 0) {
+    S.fireT -= dt;
+    if (S.fireT <= 0) {
+      S.fireT = 1.8 / st.cannons;
+      if (S.obs.some(o => (o.k === 'rival' || o.k === 'kraken') && o.y > 0 && o.y < sy && Math.abs(o.x - S.x) < 160)) {
+        S.balls.push({ x: S.x, y: sy - 30, vy: -460 }); burst(S.x, sy - 30, 5, '#cfcfcf', 80, 0.4, 3);
+      }
+    }
+  }
+  for (const b of S.balls) b.y += b.vy * dt;
+  for (const o of S.obs) {
+    o.y += sp * dt;
+    if (o.k === 'rival') { o.x += o.vx * dt; if (o.x < 40 || o.x > W - 40) o.vx *= -1; }
+    if (o.k === 'kraken') o.ph += dt * 3;
+    for (const b of S.balls) {
+      if (b.dead || o.dead || (o.k !== 'rival' && o.k !== 'kraken')) continue;
+      if (Math.hypot(b.x - o.x, b.y - o.y) < o.r + 6) {
+        b.dead = true; o.hp--; burst(o.x, o.y, 10, '#ffb070', 160, 0.5, 3);
+        if (o.hp <= 0) { o.dead = true; const g = (o.k === 'rival' ? 6 : 10) * (st.flag ? 2 : 1); save.gold += g; G.earned += g; persist(); toast('+' + g + ' plunder'); burst(o.x, o.y, 22, '#e0b04a', 200, 0.8, 3); }
+      }
+    }
+    if (o.dead) continue;
+    const hitR = o.r + 14;
+    if (Math.abs(o.x - S.x) < hitR && Math.abs(o.y - sy) < hitR + 10) {
+      if (o.k === 'coin') { o.dead = true; save.gold += 2; G.earned += 2; burst(o.x, o.y, 6, '#e0b04a', 80, 0.4, 2); continue; }
+      if (S.inv <= 0) {
+        S.hp -= o.k === 'kraken' ? 2 : 1; S.inv = 1.2; G.shake = 10;
+        burst(S.x, sy, 18, '#c08850', 220, 0.8, 4, 500);
+        if (o.k === 'rival') o.dead = true;
+        if (S.hp <= 0) { persist(); wrecked(); return; }
+        toast(o.k === 'rock' ? 'Rocks! The hull cracks.' : o.k === 'kraken' ? 'The kraken lashes the deck!' : 'Rammed by a rival!', 1.2);
+      }
+    }
+  }
+  S.obs = S.obs.filter(o => !o.dead && o.y < H + 80); S.balls = S.balls.filter(b => !b.dead && b.y > -40);
+  if (S.prog >= S.D) arrive();
+}
+function arrive() {
+  const L = G.L, bonus = 15 + 10 * L; save.gold += bonus; G.earned += bonus;
+  const isle = ISLES[L % ISLES.length];
+  G.L++; save.levels[LAB.mode] = Math.max(save.levels[LAB.mode] || 0, G.L); save.best = Math.max(save.best || 0, G.L); persist();
+  G.phase = 'result'; hideHud();
+  showOverlay('<h2>Landfall at ' + isle + '!</h2><p class="sub">The ' + G.ship.name + ' limps into harbour with ' + S.hp + ' of ' + G.st.hpMax + ' hull left.</p>' +
+    '<table><tr><td>Voyage bounty</td><td>+' + bonus + '</td></tr><tr><td>Total this voyage</td><td>+' + G.earned + ' gold</td></tr><tr><td>Purse</td><td>' + save.gold + ' gold</td></tr></table>' +
+    '<p>But something large is following you out of the harbour… Next: the <b>' + shipName(G.L) + '</b>.</p>' +
+    '<div class="row"><button data-act="shop" type="button">🧠 Train your mind</button><button data-act="next" class="ghost" type="button">Next voyage</button></div>');
+}
+function wrecked() {
+  G.phase = 'result'; hideHud();
+  showOverlay('<h2>Wrecked!</h2><p class="sub">The sea took her, ' + Math.round(S.prog / S.D * 100) + '% of the way to ' + ISLES[G.L % ISLES.length] + '.</p>' +
+    '<p>You wash up clinging to a barrel, still holding ' + G.earned + ' gold. Pull yourself together, then pull <i>her</i> together.</p>' +
+    '<p>Tip: more hull pieces means more hits; sails make a shorter trip.' + (isFree() ? ' Keep her level.' : '') + '</p>' +
+    '<div class="row"><button data-act="retry" type="button">Rebuild the ' + G.ship.name + '</button><button data-act="shop" class="ghost" type="button">Train your mind</button></div>');
+}
+
+/* ---------- shop ---------- */
+const UPS = [
+  { k: 'reach', name: 'Iron Will', desc: '+25 maximum focus' },
+  { k: 'calm', name: 'Still Waters', desc: 'focus recovers 30% faster' },
+  { k: 'sense', name: 'Sea Sense', desc: 'pieces float 20% longer' }
+];
+const COST = [25, 50, 90];
+function showShop() {
+  G.phase = 'shop';
+  showOverlay('<h2>Train your mind</h2><p class="sub">An old sea-witch teaches, for a price. Purse: <b>' + save.gold + ' gold</b></p>' +
+    UPS.map(u => { const lv = save.up[u.k], c = COST[lv]; return '<div class="shop"><div><b>' + u.name + '</b> ' + '●'.repeat(lv) + '○'.repeat(3 - lv) + '<small>' + u.desc + '</small></div>' +
+      (lv >= 3 ? '<span>mastered</span>' : '<button type="button" data-act="buy" data-k="' + u.k + '"' + (save.gold < c ? ' disabled' : '') + '>' + c + ' gold</button>') + '</div>'; }).join('') +
+    '<div class="row"><button data-act="next" type="button">Set out for the wreck →</button></div>');
+}
+
+/* ---------- overlays & HUD ---------- */
+function showOverlay(html, sel) { G.pointer.down = false; dropAll(); if (G.minds) G.minds.clear(); $('card').innerHTML = html; $('ov').classList.add('on'); const b = (sel && $('card').querySelector(sel)) || $('card').querySelector('button:not([disabled])'); if (b) setTimeout(() => b.focus({ preventScroll: true }), 30); }
+function hideOverlay() { $('ov').classList.remove('on'); }
+function showHud() { $('hud').classList.remove('hide'); updateHud(); }
+function hideHud() { $('hud').classList.add('hide'); }
+function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function updateHud() {
+  const build = G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch', sail = G.phase === 'sail', fb = isFleet() && build;
+  $('hFocusWrap').classList.toggle('hide', !build); $('hTime').classList.toggle('hide', !build); $('bSail').classList.toggle('hide', !build); $('bSail').textContent = isFleet() ? '\u2693 Launch her' : '\u26f5 Set sail'; $('bSail').classList.toggle('hide', !build || G.phase === 'launch'); $('bTurn').classList.toggle('hide', !(build && isFree()));
+  $('hHp').classList.toggle('hide', !sail && !fb); if (fb) $('hHp').textContent = '\u2691 ' + F.ships.length + ' \u00b7 power ' + F.power + (F.strikes ? ' \u00b7 ' + '\u2717'.repeat(F.strikes) : ''); $('hProgWrap').classList.toggle('hide', !sail);
+  if (G.ship) $('hLevel').textContent = G.ship.name + (build ? ' · ' + (isFree() ? G.free.length + ' on' : G.ship.slots.filter(s => s.filled).length + '/' + G.ship.slots.length) : '');
+  $('hGold').textContent = '◉ ' + save.gold; $('hGold').classList.toggle('hide', isFleet());
+  if (build) {
+    const f = $('hFocus'); f.style.width = (G.focus / G.focusMax * 100) + '%'; f.classList.toggle('low', G.focus < G.focusMax * 0.25 || G.dazed > 0);
+    $('hTime').textContent = (isFleet() ? 'Dave\u2019s patience ' : 'Storm ') + fmt(G.storm); $('hTime').classList.toggle('low', isFleet() && G.storm <= 8);
+  }
+  if (sail && isFleet()) { const a = S.fleet.filter(s => !s.sunk).length; $('hLevel').textContent = 'Fleet \u00b7 voyage ' + (F.L + 1); $('hHp').textContent = '\u2691 ' + a + (a === 1 ? ' ship' : ' ships'); $('hProg').style.width = Math.min(100, S.prog / S.D * 100) + '%'; }
+  else if (sail) { $('hHp').textContent = '♥'.repeat(Math.max(0, S.hp)) + '♡'.repeat(Math.max(0, G.st.hpMax - S.hp)); $('hProg').style.width = Math.min(100, S.prog / S.D * 100) + '%'; }
+}
+function showTitle() {
+  G.phase = 'title'; hideHud(); G.rot = false; resize();
+  const m = MODES.find(x => x.k === LAB.mode) || MODES[0];
+  const how = {
+    fleet: ['Hold your phone sideways. One thumb grips a piece and carries it; put your other thumb down anywhere and twist it around the first to turn the piece. On a computer: drag, and turn with the mouse wheel or <kbd>Q</kbd> and <kbd>E</kbd>.', 'A piece locks only on its outline at the right angle. Every piece has a job: hull, mast, sail or gun.', 'Dave’s patience is the clock. When he shouts for a piece, place one in time for +4 seconds.', 'When the clock runs out she launches as she is. Under half her hull and she sinks: a strike. Three strikes and you walk the plank.', 'A complete ship earns more fleet power, plus a bonus for time left. Haunted pieces get more common with every wreck.'],
+    classic: ['<b>Press and hold</b> a floating piece to grip it with your mind.', 'Guide it to its <b>glowing outline</b> on the ship and hold steady until it locks.', 'Gripping costs <b>focus</b>; heavy pieces cost more. Let go to recover.', '<b>Tap open water</b> to pulse: nearby pieces float longer.', 'Lift <b>chests</b> aboard for gold and <b>barrels</b> for focus, then sail for the next island.'],
+    haunted: ['Classic rules, but purple pieces are haunted, labelled underneath.', '<b>shy</b>: swims away from your finger and drags in your grip.', '<b>heavy</b>: drains focus 2.5× and moves slowly.', '<b>flips</b>: turns upside down every second or so, which resets the lock. Get it on its outline right after a flip.', 'The storm gives you 15 seconds longer.'],
+    free: ['No outlines. The keel stays put; everything else is up to you.', 'Hold a piece so it touches the ship and keep still: it sticks. Turn what you hold with ↻ Turn (a second finger), <kbd>R</kbd>, or the mouse wheel.', 'Masts count only upright. Sails count only up high, with a mast. The flag must be the highest thing; the nest must be up a mast.', 'Lean too far either way and she rolls over. Lean a little and she drifts that way while you sail.']
+  }[m.k];
+  const fl = save.fleet && save.fleet.v === 2 ? save.fleet : null, lv = save.levels[m.k] || 0;
+  const sub = x => x.k === 'fleet' ? (fl ? ' · ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') : '') : (save.levels[x.k] ? ' · next: the ' + shipName(save.levels[x.k]) : '');
+  const anything = fl || Object.values(save.levels).some(Boolean) || save.gold || save.fleetBest;
+  showOverlay('<h1>Mind Over Mast</h1><p class="sub">A pirate tale, told telepathically.</p>' +
+    '<p>You are the psychic aboard Captain Dave’s flagship. The sea is full of wrecks, and you can put them back together with your mind. Dave would like that done faster.</p>' +
+    '<div class="row"><button data-act="play" type="button">' + (m.k === 'fleet' ? (fl ? 'Continue the fleet' : 'Start a fleet') : lv ? 'Continue: the ' + shipName(lv) : 'Begin ' + m.name) + '</button>' +
+    (m.k === 'fleet' && fl ? '<button data-act="newfleet" class="ghost" type="button">New fleet</button>' : '') +
+    (anything ? '<button data-act="reset" class="ghost" type="button">Start over</button>' : '') + '</div>' +
+    '<div role="group" aria-label="Way to play">' + MODES.map(x => '<button type="button" class="mode" data-act="mode" data-k="' + x.k + '" aria-pressed="' + (x.k === LAB.mode) + '"><b>' + x.name + sub(x) + '</b><small>' + x.desc + '</small></button>').join('') + '</div>' +
+    (m.k === 'fleet' && TOUCH && ch > cw ? '<p class="note"><b>Turn your phone sideways</b> for two-thumb building.</p>' : '') +
+    (m.k === 'fleet' && (fl || save.fleetBest) ? '<p>' + (fl ? 'Your fleet: ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') + ', power ' + fl.power + (fl.strikes ? ', ' + fl.strikes + ' of 3 strikes' : '') + '.' : '') + (save.fleetBest ? ' Best fleet power: ' + save.fleetBest + '.' : '') + '</p>' : '') +
+    '<p class="lbl">How ' + m.name + ' plays</p><ul>' + how.map(h => '<li>' + h + '</li>').join('') + '</ul>' +
+    '<p class="fine">Gold and mind training are shared by Classic, Haunted and Free build; each keeps its own voyage. Esc or ? pauses. <a href="./">staldex.com</a></p>', G.titleFocus || '[data-act=play]');
+  G.titleFocus = null;
+}
+function showHelp() {
+  if (G.phase !== 'build' && G.phase !== 'sail' && G.phase !== 'crash') return;
+  G.paused = true; dropAll();
+  showOverlay('<h2>Paused</h2><p class="sub">' + MODES.find(x => x.k === LAB.mode).name + ', the ' + G.ship.name + '.</p><ul><li><b>Hold</b> a piece to grip it. Bring it ' + (isFree() ? 'against the ship' : 'to its outline') + ' and keep it steady.</li><li>Focus drains while you grip. At zero your grip slips.</li><li><b>Tap water</b> (25 focus) to keep nearby pieces afloat longer.</li><li>At sea: drag or <kbd>←</kbd> <kbd>→</kbd> to steer.</li></ul>' +
+    '<div class="row"><button data-act="resume" type="button">Resume</button><button data-act="title" class="ghost" type="button">Quit to title</button></div>');
+}
+$('card').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'mode') { LAB.mode = b.dataset.k; saveLab(); resize(); G.titleFocus = '[data-act=mode][data-k=' + LAB.mode + ']'; showTitle(); }
+  else if (a === 'play' && isFleet()) fleetStart2(false);
+  else if (a === 'newfleet') { LAB.mode = 'fleet'; fleetStart2(true); }
+  else if (a === 'fleetnext' || (a === 'next' && isFleet())) fleetContinue();
+  else if (a === 'fleetgo') fleetSail();
+  else if (a === 'fleetadd') fleetAdd();
+  else if (a === 'fleetskip') fleetSkip();
+  else if (a === 'play') { G.job = null; G.L = save.levels[LAB.mode] || 0; G.paused = false; startLevel(); }
+  else if (a === 'reset') showOverlay('<h2>Start over?</h2><p>Your fleet is scuttled, every voyage goes back to the Skiff, and your gold and mind training are lost.</p><div class="row"><button data-act="title" type="button">Keep sailing</button><button data-act="reset-yes" class="ghost" type="button">Start over</button></div>');
+  else if (a === 'reset-yes') { save = freshSave(); save.mode = LAB.mode; persist(); showTitle(); }
+  else if (a === 'next' || a === 'retry') { G.paused = false; startLevel(); }
+  else if (a === 'sail') startSail();
+  else if (a === 'shop') showShop();
+  else if (a === 'buy') { const k = b.dataset.k, c = COST[save.up[k]]; if (save.gold >= c && save.up[k] < 3) { save.gold -= c; save.up[k]++; persist(); showShop(); } }
+  else if (a === 'resume') { G.paused = false; hideOverlay(); }
+  else if (a === 'title') { G.paused = false; showTitle(); }
+});
+$('bSail').addEventListener('click', () => { if (G.phase === 'build') finishBuild(); });
+$('bHelp').addEventListener('click', showHelp);
+let lastTurn = 0;
+function turnHeld(dir) {
+  const now = performance.now(); if (now - lastTurn < 140) return; lastTurn = now;
+  const hp = heldPieces(); if (!hp.length || G.phase !== 'build') return;
+  for (const p of hp) { p.a = Math.round(p.a / (Math.PI / 2)) * (Math.PI / 2) + dir * Math.PI / 2; p.attune = 0; burst(p.x, p.y, 6, '#9ef0e6', 90, 0.4, 2); }
+}
+$('bTurn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); turnHeld(1); });
+$('bTurn').addEventListener('click', e => { if (e.detail === 0) turnHeld(1); });
+addEventListener('wheel', e => { if (isFleet() && G.phase === 'build') { e.preventDefault(); for (const p of heldPieces()) { p.ra = (p.ra ?? p.a) + (e.deltaY > 0 ? 0.22 : -0.22) * (p.curse === 'mirror' ? -1 : 1); } return; } if (isFree() && G.phase === 'build') { e.preventDefault(); turnHeld(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
+
+/* ---------- input ---------- */
+function toWorld(e) { const r = cv.getBoundingClientRect(), X = e.clientX - r.left, Y = e.clientY - r.top; if (G.rot) return { x: (Y - offY) / scale, y: LW - (X - offX) / scale }; return { x: (X - offX) / scale, y: (Y - offY) / scale }; }
+cv.addEventListener('pointerdown', e => {
+  if (G.paused) return;
+  const p = toWorld(e);
+  if (e.pointerType === 'mouse') G.hover = p;
+  if (G.phase === 'build' && isFleet()) {
+    const grip = [...G.minds.values()].find(m => m.role === 'grip');
+    if (grip) {
+      if (!grip.held || twistMind()) return;
+      G.minds.set(e.pointerId, { id: e.pointerId, x: p.x, y: p.y, held: null, role: 'twist', ci: 1, col: MINDCOL[1] });
+    } else {
+      const m = { id: e.pointerId, x: p.x, y: p.y, held: null, role: 'grip', ci: 0, col: MINDCOL[0] };
+      G.minds.set(e.pointerId, m);
+      grab(m, p.x, p.y);
+    }
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  } else if (G.phase === 'build') {
+    if (G.minds.size >= 1) return;
+    const used = new Set([...G.minds.values()].map(m => m.ci));
+    let ci = 0; while (used.has(ci)) ci++;
+    const m = { id: e.pointerId, x: p.x, y: p.y, held: null, ci, col: MINDCOL[ci] };
+    G.minds.set(e.pointerId, m);
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    if (!grab(m, p.x, p.y) && p.y > G.seaY) pulse(p.x, p.y);
+  } else if (G.phase === 'sail') {
+    const P = G.pointer; if (P.down) return;
+    P.down = true; P.id = e.pointerId; P.sx = p.x; P.shipSX = S.x;
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  e.preventDefault();
+});
+cv.addEventListener('pointermove', e => {
+  const p = toWorld(e);
+  if (e.pointerType === 'mouse') G.hover = p;
+  const m = G.minds.get(e.pointerId); if (m) { m.x = p.x; m.y = p.y; }
+  const P = G.pointer; if (P.down && e.pointerId === P.id && G.phase === 'sail') S.tx = P.shipSX + (p.x - P.sx) * 1.5;
+});
+function up(e) {
+  const m = G.minds.get(e.pointerId); if (m) { release(m); G.minds.delete(e.pointerId); if (m.role === 'grip') for (const [id, o] of G.minds) if (o.role === 'twist') G.minds.delete(id); }
+  const P = G.pointer; if (P.down && e.pointerId === P.id) P.down = false;
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') G.hover = null; });
+const KL = { ArrowLeft: -1, a: -1, A: -1, ArrowRight: 1, d: 1, D: 1, ArrowUp: -1, w: -1, W: -1, ArrowDown: 1, s: 1, S: 1 };
+const keysDown = new Set();
+addEventListener('keydown', e => {
+  if ((e.key === 'r' || e.key === 'R') && isFree()) { turnHeld(1); return; }
+  if ((e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') && isFleet()) { G.rotKey = /q/i.test(e.key) ? -1 : 1; return; }
+  if (e.key === 'Escape') { if (G.paused) { G.paused = false; hideOverlay(); } else showHelp(); return; }
+  if (KL[e.key] && G.phase === 'sail') { keysDown.add(KL[e.key]); S.keys = [...keysDown].reduce((a, b) => a + b, 0); e.preventDefault(); }
+});
+addEventListener('keyup', e => { if (/^[qe]$/i.test(e.key)) G.rotKey = 0; if (KL[e.key]) { keysDown.delete(KL[e.key]); S.keys = [...keysDown].reduce((a, b) => a + b, 0); if (!S.keys) S.tx = S.x; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) showHelp(); });
+addEventListener('resize', resize);
+
+/* ---------- two-thumb building (fleet mode) ---------- */
+const SYM = { plank: Math.PI, keel: Math.PI, rail: Math.PI, mast: Math.PI, wheel: Math.PI / 4 };
+function wrapPi(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+function twistMind() { for (const m of G.minds.values()) if (m.role === 'twist') return m; return null; }
+function updateHeldFleet(p, dt) {
+  const g = p.holders[0], tw = twistMind(), wt = PT[p.t].wt * (p.curse === 'heavy' ? 1.8 : 1);
+  const kind = tw ? 2 : 1;
+  const ax = g.x, ay = g.y; // the gripping thumb carries; the second thumb only turns
+  if (p.kind !== kind || !p.off) { const lt = p.lt || { x: p.x, y: p.y }; p.off = { x: lt.x - ax, y: lt.y - ay }; p.kind = kind; p.lastAng = null; }
+  let tx = ax + p.off.x, ty = ay + p.off.y;
+  p.lt = { x: tx, y: ty };
+  if (p.ra === undefined || p.ra === null) p.ra = p.a;
+  const rs = (p.curse === 'mirror' ? -1 : 1) * (p.curse === 'heavy' ? 0.5 : 1);
+  if (tw) { const ang = Math.atan2(tw.y - g.y, tw.x - g.x); if (p.lastAng !== null) p.ra += wrapPi(ang - p.lastAng) * rs; p.lastAng = ang; }
+  if (G.rotKey) p.ra += G.rotKey * 2.2 * rs * dt;
+  if (p.curse === 'spins') p.ra += p.spin * dt;
+  const tgt = findTarget(p);
+  let fit = false;
+  if (tgt && !tgt.deck) { const d = angDiff(p.ra, SYM[p.t] || 2 * Math.PI); p.angOff = d; fit = Math.abs(d) < 0.28; if (fit) p.ra -= d * Math.min(1, dt * 5); }
+  else if (tgt) fit = true;
+  p.tgtBad = tgt && !fit ? tgt : null;
+  if (tgt && fit) {
+    const key = tgt.slot || 'deck'; if (p.tgtKey !== key) { p.tgtKey = key; p.attune = 0; }
+    tx = lerp(tx, tgt.x, 0.55); ty = lerp(ty, tgt.y, 0.55);
+    p.attune += dt / 0.5;
+    if (p.attune >= 1) { place(p, tgt); return true; }
+  } else { p.attune = Math.max(0, p.attune - dt * 3); p.tgtKey = null; }
+  p.a = lerp(p.a, p.ra, Math.min(1, dt * 14));
+  let k = 70 / wt; if (p.curse === 'shy') k *= 0.5;
+  const c = 2 * Math.sqrt(k) * 0.75;
+  let jx = 0, jy = 0;
+  if (G.focus < G.focusMax * 0.25 && !RM) { jx = rand(-1, 1) * 60; jy = rand(-1, 1) * 60; }
+  p.vx += ((tx - p.x) * k - p.vx * c + jx) * dt; p.vy += ((ty - p.y) * k - p.vy * c + jy) * dt;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  p.sc = lerp(p.sc, 1, Math.min(1, dt * 5));
+  return false;
+}
+function fullStats(cls) { const keep = G.ship; G.ship = makeShip(cls); G.ship.slots.forEach(s => { s.filled = true; }); const st = shipStats(); G.ship = keep; return st; }
+function drawHome(bobY) {
+  G.capt = null;
+  if (!isFleet() || !G.landWorld) return;
+  const fl = { cls: 1, sailCol: '#efe2c0' };
+  if (!G.homeShip || G.homeShip.cls !== fl.cls) { G.homeShip = makeShip(fl.cls); G.homeShip.cls = fl.cls; }
+  const hs = G.homeShip, hx = 40, hy = G.ship.y + 4 + bobY * 1.4;
+  // the rest of the fleet, waiting on the horizon
+  F.ships.slice(-6).forEach((s, i) => {
+    const m = makeShip(s.cls); ctx.save(); ctx.globalAlpha = 0.4; ctx.translate(W - 70 - i * 78, G.seaY - 4 + Math.sin(G.t + i) * 1.5); ctx.scale(0.28, 0.28);
+    SAILCOL = s.sailCol || '#efe2c0'; for (const sl of m.slots) { ctx.save(); ctx.translate(sl.cx, sl.cy); drawPart(sl.t, sl.w, sl.h, 0); ctx.restore(); } ctx.restore();
+  });
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(RM ? 0 : Math.sin(G.t * 0.8 + 1) * 0.01);
+  SAILCOL = fl.sailCol || '#efe2c0';
+  for (const s of hs.slots) { ctx.save(); ctx.translate(s.cx, s.cy); drawPart(s.t, s.w, s.h, 0); ctx.restore(); }
+  SAILCOL = (G.job && G.job.sailCol) || '#efe2c0';
+  const cx = hs.bw / 2 - 40, cy = -14, holding = heldPieces().length > 0;
+  if (holding) { const gr = ctx.createRadialGradient(cx, cy - 30, 2, cx, cy - 30, 42); gr.addColorStop(0, 'rgba(158,240,230,.55)'); gr.addColorStop(1, 'rgba(158,240,230,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy - 30, 42, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#2a1f3d'; ctx.strokeStyle = '#120c1c'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx - 12, cy); ctx.quadraticCurveTo(cx - 6, cy - 20, cx - 3, cy - 30); ctx.lineTo(cx + 5, cy - 30); ctx.quadraticCurveTo(cx + 8, cy - 18, cx + 12, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx + 1, cy - 36, 8, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = holding ? '#d8fffa' : '#9ef0e6'; ctx.shadowColor = '#9ef0e6'; ctx.shadowBlur = holding ? 10 : 4;
+  ctx.fillRect(cx + 3, cy - 38, 2.2, 2.2); ctx.fillRect(cx + 7, cy - 38, 2.2, 2.2); ctx.shadowBlur = 0;
+  drawDave(cx - 40, cy);
+  ctx.restore();
+  G.capt = { x: hx + cx + 6, y: hy + cy - 37 };
+}
+
+/* ---------- Captain Dave's fleet: back-to-back builds against the clock ---------- */
+const DERELICTS = ['Lucky Splinter', 'Damp Hope', 'Leaky Lucy', 'Old Regret', 'Spare Parts', 'Nobody’s Darling', 'Second Thoughts', 'Soggy Bottom'];
+const SAILS = ['#efe2c0', '#c44b3c', '#3d6fa8', '#3f8a5a', '#d9b23a'];
+const MEANING = { plank: '+hull', keel: '+hull', rail: '+hull', mast: '+mast', sail: '+sail', jib: '+sail', cannon: '+gun' };
+const NUM = ['', 'ONE!', 'TWO!', 'THREE!', 'FOUR!', 'FIVE!'];
+const DAVE = {
+  start: ['Another wreck! Bolt her together, ye twitchy oracle! {n} seconds!', 'A {cls}, the {name}! Make her float before the rivals see us!', '{n} seconds, mystic. Not one more.', 'The {name}! I want her sailing by the time I finish this sentence!', 'Wreck off the bow! Thumbs out, mind on, mouth shut!'],
+  order: ['{PIECE}! I want that {piece} NOW!', 'Where’s me {piece}?!', 'The {piece}, ye barnacle-brain! THE {PIECE}!', 'Fetch the {piece} first! FIRST!'],
+  met: ['Aye! That’s the stuff!', 'HA! Now we’re sailing!', 'Good. Don’t let it go to yer head.', 'See? Ye CAN listen!'],
+  miss: ['Too slow! Me grandmother thinks faster, and she’s a figurehead.', 'Bah! Forget it!', 'I’ll do it meself next time. I won’t. But I’ll THREATEN to.'],
+  hurry: ['EIGHT SECONDS!', 'Faster! FASTER!', 'Ye call that psychic?!', 'The rivals are coming about! MOVE!'],
+  done: ['Shipshape! Send her to the fleet!', 'Beautiful. I might weep. I won’t.', 'Every plank! Ye magnificent weirdo!', 'Now THAT is a ship.'],
+  partial: ['She’s missing bits, but she floats. Barely.', 'Half a ship is still a ship. Legally.', 'She’ll sail. Slowly. Embarrassingly.'],
+  sink: ['She’s SINKING! That’s coming out of yer rations!', 'Not enough hull, ye fool! Down she goes!', 'I’ve seen sturdier soup!'],
+  drop: ['Butterfingers!', 'Don’t DROP it!', 'Did yer brain fall out too?'],
+  over: ['That’s three wrecks wasted. Walk the plank, mystic.']
+};
+let daveTimer = 0;
+function dave(kind, v) {
+  const L = DAVE[kind]; let s = L[Math.floor(Math.random() * L.length)];
+  v = v || {};
+  s = s.replace(/\{n\}/g, v.n || '').replace(/\{cls\}/g, v.cls || '').replace(/\{name\}/g, v.name || '').replace(/\{piece\}/g, v.piece || '').replace(/\{PIECE\}/g, (v.piece || '').toUpperCase());
+  daySay(s);
+}
+function daySay(s) { $('daveTxt').textContent = s; $('dave').classList.remove('hide'); daveTimer = 1.6 + s.length * 0.035; G.daveTalk = Math.min(1.4, daveTimer); }
+function nextWreck() {
+  G.paused = false; G.rot = false; resize();
+  const n = F.n, r = Math.random();
+  const cls = n < 2 ? 0 : n < 5 ? (r < 0.7 ? 1 : 0) : n < 9 ? (r < 0.6 ? 2 : 1) : (r < 0.5 ? 3 : 2);
+  const pool = (n === 0 ? DERELICTS : RIVALS.concat(DERELICTS)).filter(x => !F.ships.some(s => s.name === x));
+  const name = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 'Wreck No. ' + (n + 1);
+  G.job = { cls, name, sailCol: n === 0 ? '#efe2c0' : SAILS[Math.floor(Math.random() * SAILS.length)], intro: 'wreck' };
+  G.L = cls; G.order = null; G.orderCD = 5; G.hurried = false; G.lastCount = 99; G.floats = [];
+  startLevel();
+  dave('start', { n: Math.ceil(G.storm), cls: SHIPS[cls].toLowerCase(), name });
+}
+function fleetStart2(fresh) {
+  if (!fresh && save.fleet && save.fleet.v === 2) F = JSON.parse(JSON.stringify(save.fleet));
+  else { F = { v: 2, n: 0, ships: [], strikes: 0, power: 0 }; persistFleet2(); }
+  nextWreck();
+}
+function persistFleet2() { save.fleet = F; persist(); }
+function daveBuild(dt) {
+  if (daveTimer > 0) { daveTimer -= dt; if (daveTimer <= 0) $('dave').classList.add('hide'); }
+  if (G.daveTalk > 0) G.daveTalk -= dt;
+  if (G.phase !== 'build') return;
+  G.orderCD -= dt;
+  if (G.order) {
+    G.order.left -= dt;
+    if (G.order.left <= 0) { dave('miss'); G.order = null; G.orderCD = rand(5, 8); }
+  } else if (G.orderCD <= 0) {
+    const need = [...new Set(G.ship.slots.filter(s => !s.filled).map(s => s.t))].filter(t => G.pieces.some(p => p.t === t && p.state === 'sea'));
+    if (need.length && G.storm > 9) { const t = need[Math.floor(Math.random() * need.length)]; G.order = { t, left: 8 }; dave('order', { piece: PT[t].name.toLowerCase() }); }
+    G.orderCD = rand(8, 11);
+  }
+  const c = Math.ceil(G.storm);
+  if (c <= 8 && !G.hurried) { G.hurried = true; dave('hurry'); }
+  else if (c <= 5 && c >= 1 && c < G.lastCount) daySay(NUM[c]);
+  G.lastCount = Math.min(G.lastCount, c <= 5 ? c : 99);
+}
+function fleetLaunch() {
+  const s = G.ship.slots, isHull = x => x.t === 'plank' || x.t === 'keel' || x.t === 'rail';
+  const hullT = s.filter(isHull).length, hull = s.filter(x => isHull(x) && x.filled).length;
+  const placed = s.filter(x => x.filled).length, frac = placed / s.length;
+  const sails = s.filter(x => (x.t === 'sail' || x.t === 'jib') && x.filled).length, guns = s.filter(x => x.t === 'cannon' && x.filled).length;
+  const sinks = hull / hullT < 0.5;
+  const stars = frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0;
+  const bonus = frac >= 1 ? Math.floor(G.storm / 3) : 0;
+  const power = hull + 2 * sails + 3 * guns + bonus;
+  G.phase = 'launch'; G.launchT = 0; G.sinking = sinks; G.lx = 0; G.ly = 0; G.lr = 0; G.ls = 1; G.order = null;
+  for (const p of G.pieces) p.state = 'sinking', p.sinkT = 0;
+  if (sinks) { F.strikes++; dave('sink'); toast('The ' + G.job.name + ' sinks. Strike ' + F.strikes + ' of 3', 2.4); burst(G.ship.x, G.seaY, 30, '#d8f3f0', 220, 1, 4, 400); }
+  else {
+    F.ships.push({ cls: G.job.cls, name: G.job.name, sailCol: G.job.sailCol, stars, power }); F.power += power;
+    dave(frac >= 1 ? 'done' : 'partial');
+    toast('The ' + G.job.name + ' joins the fleet ' + '★'.repeat(stars) + '☆'.repeat(3 - stars) + '  +' + power + ' power' + (bonus ? ' (' + bonus + ' for time)' : ''), 2.6);
+  }
+  F.n++; persistFleet2(); updateHud();
+}
+function updateLaunch(dt) {
+  G.launchT += dt;
+  if (G.sinking) { G.ly += 45 * dt; G.lr += 0.3 * dt; }
+  else { G.lx += 140 * dt * (1 + G.launchT); G.ly -= 14 * dt; G.ls = Math.max(0.28, 1 - G.launchT * 0.3); }
+  for (const p of G.pieces) { p.y += 20 * dt; p.alpha = Math.max(0, p.alpha - dt); }
+  daveBuild(dt);
+  if (G.launchT > 2.6) {
+    if (F.strikes >= 3) fleetOver(); else nextWreck();
+  }
+}
+function fleetOver() {
+  G.phase = 'result'; hideHud();
+  save.fleetBest = Math.max(save.fleetBest || 0, F.power); const ships = F.ships.length, pw = F.power;
+  save.fleet = null; persist();
+  dave('over');
+  showOverlay('<h2>Walk the plank!</h2><p class="sub">“That’s three wrecks wasted. Over ye go, mystic.”</p>' +
+    '<table><tr><td>Ships in the fleet</td><td>' + ships + '</td></tr><tr><td>Fleet power</td><td>' + pw + '</td></tr><tr><td>Best fleet power</td><td>' + save.fleetBest + '</td></tr></table>' +
+    '<div class="row"><button data-act="newfleet" type="button">Climb back aboard</button><button data-act="title" class="ghost" type="button">Back to the title</button></div>');
+}
+function drawDave(x, y) {
+  const talk = G.daveTalk > 0, m = talk ? 2 + Math.abs(Math.sin(G.t * 18)) * 3.5 : 1;
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.fillStyle = '#1d1a22'; ctx.fillRect(x - 6, y - 12, 4, 12); ctx.fillRect(x + 2, y - 12, 4, 12);
+  ctx.strokeStyle = '#9c2b23'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + 7, y - 30);
+  if (talk) ctx.lineTo(x + 24, y - 42 + Math.sin(G.t * 9) * 3); else ctx.lineTo(x + 11, y - 16); ctx.stroke();
+  ctx.fillStyle = '#9c2b23'; ctx.strokeStyle = '#3b0f0b'; ctx.lineWidth = 1.5; rr(x - 10, y - 37, 20, 27, 4); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e0b04a'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + 3, y - 31 + i * 7, 1.4, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.arc(x + 1, y - 45, 8, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3a2a1c'; ctx.beginPath(); ctx.moveTo(x - 7, y - 45); ctx.quadraticCurveTo(x + 1, y - 27, x + 9, y - 45); ctx.lineTo(x + 7, y - 42); ctx.quadraticCurveTo(x + 1, y - 38, x - 5, y - 42); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#2a0d0a'; ctx.beginPath(); ctx.ellipse(x + 3, y - 40, 3, m / 2, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.fillRect(x + 4, y - 48, 2, 2);
+  ctx.fillStyle = '#16131a'; ctx.strokeStyle = '#e0b04a'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(x - 15, y - 51); ctx.quadraticCurveTo(x + 1, y - 58, x + 17, y - 51); ctx.lineTo(x + 9, y - 63); ctx.quadraticCurveTo(x + 1, y - 70, x - 7, y - 63); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- fleet mode ---------- */
+const RIVALS = ['Gilded Eel', 'Rusty Promise', 'Widow’s Ledger', 'Sour Biscuit', 'Merry Bastion', 'Crooked Halo', 'Salt Duchess', 'Ninth Wave', 'Copper Gull', 'Lantern Thief', 'Velvet Anchor', 'Grim Pelican'];
+const FLEETMAX = 5;
+let F = { L: 0, ships: [], queue: [] };
+const isFleet = () => LAB.mode === 'fleet';
+function persistFleet() { save.fleet = { L: F.L, ships: F.ships, queue: F.queue }; persist(); }
+function fleetStart(fresh) {
+  if (!fresh && save.fleet) F = JSON.parse(JSON.stringify(save.fleet));
+  else { F = { L: 0, ships: [{ cls: 1, name: 'Second Chance', sailCol: '#efe2c0', st: fullStats(1) }], queue: [{ cls: 0, name: 'Lucky Splinter', own: false, derelict: true, sailCol: '#efe2c0', intro: 'wreck' }] }; persistFleet(); }
+  fleetContinue();
+}
+function fleetContinue() {
+  G.paused = false; G.rot = false; resize();
+  if (F.queue.length) { G.job = F.queue[0]; G.L = G.job.cls; startLevel(); return; }
+  if (!F.ships.length) { fleetLost(); return; }
+  fleetBrief();
+}
+function shipRow(s) { return '<tr><td>' + (s.sailCol === '#c44b3c' ? '⚑ ' : '') + s.name + ' <small>(' + SHIPS[s.cls] + ')</small></td><td>hull ' + s.st.hp + ' · speed ' + Math.round(s.st.sailFrac * 100) + '%' + (s.st.cannons ? ' · ' + s.st.cannons + (s.st.cannons > 1 ? ' guns' : ' gun') : '') + '</td></tr>'; }
+function fleetBrief() {
+  G.phase = 'report'; hideHud();
+  const slow = F.ships.reduce((a, s) => s.st.speed < a.st.speed ? s : a, F.ships[0]);
+  showOverlay('<h2>Your fleet, voyage ' + (F.L + 1) + '</h2><p class="sub">' + F.ships.length + ' of ' + FLEETMAX + ' berths filled. Purse: ' + save.gold + ' gold.</p>' +
+    '<table>' + F.ships.map(shipRow).join('') + '</table>' +
+    '<p>The fleet sails at the speed of its slowest ship: the <b>' + slow.name + '</b>, at ' + Math.round(slow.st.sailFrac * 100) + '%. You steer the first ship; the rest follow in formation and can still hit what you dodge.</p>' +
+    '<p>Sink rivals with your cannons and their wrecks wait for you after landfall.</p>' +
+    '<div class="row"><button data-act="fleetgo" type="button">⚓ Hoist anchors</button><button data-act="shop" class="ghost" type="button">Train your mind</button></div>');
+}
+function fleetSail() {
+  G.rot = G.landWorld; resize();
+  S.fleet = F.ships.map(sh => Object.assign({}, sh, { hp: sh.st.hp, inv: 0, fireT: rand(0.3, 1.2), x: W / 2, y: H - 170, sunk: false }));
+  G.L = F.L + 1;
+  G.st = { speed: 0, li: 1, nest: F.ships.some(s => s.st.nest), flag: F.ships.some(s => s.st.flag), hpMax: 0, cannons: 0, sails: 1 };
+  G.st.speed = Math.min(...F.ships.map(s => s.st.speed));
+  Object.assign(S, { x: W / 2, tx: W / 2, prog: 0, D: 3200 + 500 * Math.min(F.L, 6), obs: [], balls: [], hp: 1, inv: 0, spawnT: 1.2, scroll: 0, keys: 0, wake: [], salv: [], lostOwn: [], lead: null });
+  G.earned = 0; G.phase = 'sail'; G.parts = []; hideOverlay(); showHud();
+}
+function updateFleetSail(dt) {
+  const sp = objSpeed(), sy = H - 190, A = S.fleet.filter(s => !s.sunk);
+  if (!A.length) { fleetLost(); return; }
+  G.st.speed = Math.min(...A.map(s => s.st.speed));
+  if (S.lead !== A[0]) { S.lead = A[0]; S.x = S.tx = A[0].x; G.pointer.shipSX = S.x; }
+  S.prog += G.st.speed * dt; S.scroll += sp * dt;
+  if (S.keys) S.tx = S.x + S.keys * 400;
+  S.tx = clamp(S.tx, 30, W - 30);
+  const dx = S.tx - S.x, mv = A[0].st.steer * dt; S.x += Math.abs(dx) < mv ? dx : Math.sign(dx) * mv;
+  A.forEach((s, i) => {
+    if (i === 0) { s.x = S.x; s.y += (sy - s.y) * Math.min(1, dt * 3); }
+    else { const row = Math.ceil(i / 2), side = i % 2 ? -1 : 1, tx = clamp(S.x + side * row * 56, 25, W - 25); s.x += (tx - s.x) * Math.min(1, dt * 2.2); s.y += (sy + row * 66 - s.y) * Math.min(1, dt * 2); }
+    if (s.inv > 0) s.inv -= dt;
+    if (Math.random() < dt * 12) S.wake.push({ x: s.x + rand(-5, 5), y: s.y + 28, life: 1.1 });
+    if (s.st.cannons) {
+      s.fireT -= dt;
+      if (s.fireT <= 0) {
+        s.fireT = 1.8 / s.st.cannons;
+        if (S.obs.some(o => (o.k === 'rival' || o.k === 'kraken') && o.y > 0 && o.y < s.y && Math.abs(o.x - s.x) < 150)) { S.balls.push({ x: s.x, y: s.y - 28, vy: -460 }); burst(s.x, s.y - 28, 4, '#cfcfcf', 80, 0.4, 3); }
+      }
+    }
+  });
+  for (const w of S.wake) { w.y += sp * dt * 0.8; w.life -= dt; } S.wake = S.wake.filter(w => w.life > 0);
+  S.spawnT -= dt;
+  if (S.spawnT <= 0 && S.prog < S.D - sp * 1.5) { spawnObs(); S.spawnT = Math.max(0.45, 1.0 - 0.06 * G.L) * rand(0.7, 1.3); }
+  for (const b of S.balls) b.y += b.vy * dt;
+  for (const o of S.obs) {
+    o.y += sp * dt;
+    if (o.k === 'rival') { o.x += o.vx * dt; if (o.x < 40 || o.x > W - 40) o.vx *= -1; }
+    if (o.k === 'kraken') o.ph += dt * 3;
+    for (const b of S.balls) {
+      if (b.dead || o.dead || (o.k !== 'rival' && o.k !== 'kraken')) continue;
+      if (Math.hypot(b.x - o.x, b.y - o.y) < o.r + 6) {
+        b.dead = true; o.hp--; burst(o.x, o.y, 10, '#ffb070', 160, 0.5, 3);
+        if (o.hp <= 0) {
+          o.dead = true; const g = (o.k === 'rival' ? 6 + 4 * o.cls : 10) * (G.st.flag ? 2 : 1); save.gold += g; G.earned += g;
+          burst(o.x, o.y, 22, '#e0b04a', 200, 0.8, 3);
+          if (o.k === 'rival' && S.salv.length < 2) { S.salv.push({ cls: o.cls, name: o.name, own: false, sailCol: '#c44b3c', intro: 'wreck' }); toast('Sank the ' + o.name + '! Salvage her after landfall.', 2); }
+          else toast('+' + g + ' plunder');
+        }
+      }
+    }
+    if (o.dead) continue;
+    for (const s of A) {
+      if (s.sunk) continue;
+      const hitR = o.r + 12 + s.cls * 2;
+      if (Math.abs(o.x - s.x) >= hitR || Math.abs(o.y - s.y) >= hitR + 8) continue;
+      if (o.k === 'coin') { o.dead = true; save.gold += 2; G.earned += 2; burst(o.x, o.y, 6, '#e0b04a', 80, 0.4, 2); break; }
+      if (s.inv > 0) break;
+      s.hp -= o.k === 'kraken' ? 2 : 1; s.inv = 1.2; G.shake = 8; burst(s.x, s.y, 16, '#c08850', 200, 0.8, 4, 500);
+      if (o.k === 'rival') o.dead = true;
+      if (s.hp <= 0) { s.sunk = true; S.lostOwn.push(s); burst(s.x, s.y, 40, '#c08850', 260, 1, 4, 400); toast('The ' + s.name + ' goes down! Raise her after landfall.', 2.2); }
+      break;
+    }
+  }
+  S.obs = S.obs.filter(o => !o.dead && o.y < H + 80); S.balls = S.balls.filter(b => !b.dead && b.y > -40);
+  if (S.fleet.every(s => s.sunk)) { fleetLost(); return; }
+  if (S.prog >= S.D) fleetArrive();
+}
+function fleetArrive() {
+  const bonus = 20 + 12 * F.L; save.gold += bonus; G.earned += bonus;
+  const isle = ISLES[F.L % ISLES.length];
+  F.L++;
+  const lost = new Set(S.lostOwn.map(s => s.name));
+  F.ships = F.ships.filter(s => !lost.has(s.name));
+  F.queue = S.lostOwn.map(s => ({ cls: s.cls, name: s.name, own: true, sailCol: s.sailCol, intro: 'wreck' })).concat(S.salv);
+  persistFleet();
+  G.phase = 'result'; hideHud();
+  const jobs = F.queue.map(j => '<li>' + (j.own ? 'Raise your own <b>' + j.name + '</b>' : 'Salvage the rival <b>' + j.name + '</b>') + ' (' + SHIPS[j.cls] + ')</li>').join('');
+  showOverlay('<h2>Landfall at ' + isle + '!</h2><p class="sub">' + F.ships.length + (F.ships.length === 1 ? ' ship' : ' ships') + ' made it.</p>' +
+    '<table><tr><td>Voyage bounty</td><td>+' + bonus + '</td></tr><tr><td>Total this voyage</td><td>+' + G.earned + ' gold</td></tr><tr><td>Purse</td><td>' + save.gold + ' gold</td></tr></table>' +
+    (jobs ? '<p>Wrecks waiting in the shallows:</p><ul>' + jobs + '</ul>' : '<p>No wrecks to salvage this time. Sink rivals with your cannons to grow the fleet.</p>') +
+    '<div class="row"><button data-act="fleetnext" type="button">' + (jobs ? 'Salvage the wrecks' : 'Next voyage') + '</button><button data-act="shop" class="ghost" type="button">Train your mind</button></div>');
+}
+function fleetLost() {
+  G.phase = 'result'; hideHud();
+  const n = F.L; save.fleet = null; persist();
+  showOverlay('<h2>The fleet is gone</h2><p class="sub">Every ship went down' + (n ? ', after ' + n + (n === 1 ? ' voyage' : ' voyages') : '') + '.</p><p>Somewhere a kraken is very pleased with itself.</p>' +
+    '<div class="row"><button data-act="newfleet" type="button">Start a new fleet</button><button data-act="title" class="ghost" type="button">Back to the title</button></div>');
+}
+function fleetAdd() {
+  const job = F.queue.shift();
+  if (F.ships.length >= FLEETMAX) { const g = 15 * (job.cls + 1); save.gold += g; toast('No berth free: sold the ' + job.name + ' for ' + g + ' gold', 2.4); }
+  else F.ships.push({ cls: job.cls, name: job.name, sailCol: job.sailCol, st: G.st });
+  persistFleet(); fleetContinue();
+}
+function fleetSkip() { F.queue.shift(); persistFleet(); fleetContinue(); }
+function drawFleet(t) {
+  for (const s of S.fleet) {
+    if (s.sunk) continue;
+    if (!(s.inv > 0 && Math.sin(t * 30) > 0)) drawTopShip(s.x, s.y, s.cls, s.st, s.sailCol, s.hp);
+    const n = s.st.hp, w = 7, y = s.y + 34 + s.cls * 5;
+    for (let i = 0; i < n; i++) { ctx.fillStyle = i < s.hp ? '#e0b04a' : 'rgba(255,255,255,.25)'; ctx.fillRect(s.x - n * w / 2 + i * w, y, 5, 4); }
+  }
+}
+
+/* ---------- render ---------- */
+function drawBuildScene() {
+  SAILCOL = (isFleet() && G.job && G.job.sailCol) || '#efe2c0';
+  const ship = G.ship, seaY = G.seaY, t = G.t;
+  const storm = G.phase === 'build' ? clamp(1 - G.storm / 15, 0, 1) : 0;
+  const sky = ctx.createLinearGradient(0, 0, 0, seaY);
+  sky.addColorStop(0, mixC('#1b1640', '#0b0c14', storm)); sky.addColorStop(1, mixC('#d9825a', '#3a3f55', storm));
+  ctx.fillStyle = sky; ctx.fillRect(-2000, -2000, W + 4000, seaY + 2000);
+  ctx.globalAlpha = 1 - storm; ctx.fillStyle = '#ffd38a'; ctx.beginPath(); ctx.arc(W * 0.8, seaY - 50, 26, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = mixC('#5a4a78', '#1c1f2a', storm);
+  for (let i = 0; i < 4; i++) { const cx = ((i * 190 + t * (8 + i * 3)) % (W + 400)) - 200, cy = 70 + i * 38 + (H - 800) * 0.1; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(cx, cy, 70, 14, 0, 0, 7); ctx.ellipse(cx + 40, cy - 8, 40, 12, 0, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  // ship
+  const bobY = RM ? 0 : Math.sin(t * 1.2) * 2, rot = (RM ? 0 : Math.sin(t * 0.9) * 0.012) + (isFree() ? G.liveList * 0.12 : 0);
+  const HP = heldPieces();
+  drawHome(bobY);
+  ctx.save(); if (G.phase === 'launch') { ctx.translate(ship.x + G.lx, ship.y + bobY + G.ly); ctx.rotate(rot + G.lr); ctx.scale(G.ls, G.ls); } else { ctx.translate(ship.x, ship.y + bobY); ctx.rotate(rot); }
+  if (isFree() && G.free.length) {
+    for (const f of G.free) { ctx.save(); ctx.translate(f.cx, f.cy); ctx.rotate(f.a); drawPart(f.t, f.w, f.h, 0); ctx.restore(); }
+  } else for (const s of ship.slots) {
+    ctx.save(); ctx.translate(s.cx, s.cy);
+    const match = !s.filled && HP.some(P => !P.weak && P.t === s.t && Math.abs(P.w - s.w) < 1 && Math.abs(P.h - s.h) < 1);
+    if (s.filled || G.phase === 'crash' && G.crashT < 0.9) drawPart(s.t, s.w, s.h, 0);
+    else if (G.phase !== 'launch') { if (match) ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 6); drawPart(s.t, s.w, s.h, match ? 2 : 1); ctx.globalAlpha = 1; }
+    ctx.restore();
+  }
+  ctx.restore();
+  for (const P of HP) {
+    if (isFree()) {
+      if (P.attune > 0) { ctx.strokeStyle = '#d8fffa'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y, 22, -Math.PI / 2, -Math.PI / 2 + P.attune * 6.283); ctx.stroke(); }
+    } else if (PT[P.t].junk) {
+      ctx.strokeStyle = 'rgba(224,176,74,' + (0.4 + 0.3 * Math.sin(t * 6)) + ')'; ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ship.x, ship.y - 24, 80, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      if (P.attune > 0) { ctx.strokeStyle = '#ffe7a8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ship.x, ship.y - 24, 30, -Math.PI / 2, -Math.PI / 2 + P.attune * 6.283); ctx.stroke(); }
+    } else if (isFleet() && P.tgtBad && !P.tgtBad.deck) {
+      const T = P.tgtBad, r = Math.max(20, Math.min(T.slot.w, T.slot.h) * 0.5 + 12), dir = P.angOff > 0 ? -1 : 1;
+      ctx.strokeStyle = 'rgba(255,190,90,.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(T.x, T.y + bobY, r, -Math.PI / 2, -Math.PI / 2 + dir * 1.6, dir < 0); ctx.stroke();
+      const ea = -Math.PI / 2 + dir * 1.6, ex = T.x + Math.cos(ea) * r, ey = T.y + bobY + Math.sin(ea) * r;
+      ctx.fillStyle = 'rgba(255,190,90,.95)'; ctx.beginPath(); ctx.arc(ex, ey, 5, 0, 7); ctx.fill();
+      ctx.font = 'bold 13px Georgia'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText('twist ' + Math.round(Math.abs(P.angOff) * 57.3) + '\u00b0', T.x, T.y + bobY - r - 8); ctx.fillText('twist ' + Math.round(Math.abs(P.angOff) * 57.3) + '\u00b0', T.x, T.y + bobY - r - 8);
+    } else {
+      const tgt = P.weak ? null : findTarget(P);
+      if (tgt && P.attune > 0) { ctx.strokeStyle = '#d8fffa'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(tgt.x, tgt.y + bobY, Math.max(18, Math.min(tgt.slot.w, tgt.slot.h) * 0.5 + 10), -Math.PI / 2, -Math.PI / 2 + P.attune * 6.283); ctx.stroke(); }
+    }
+  }
+  // sea
+  const sea = ctx.createLinearGradient(0, seaY, 0, H);
+  sea.addColorStop(0, 'rgba(31,111,122,0.8)'); sea.addColorStop(0.18, mixC('#0f4f5e', '#0a2a36', storm)); sea.addColorStop(1, '#04161f');
+  ctx.fillStyle = sea; ctx.beginPath(); ctx.moveTo(-2000, H + 2000); ctx.lineTo(-2000, seaY);
+  const amp = RM ? 1 : 3 + storm * 5;
+  for (let x = -600; x <= W + 600; x += 16) ctx.lineTo(x, seaY + Math.sin(x * 0.03 + t * 1.5) * amp + Math.sin(x * 0.011 - t) * 2);
+  ctx.lineTo(W + 2000, seaY); ctx.lineTo(W + 2000, H + 2000); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(220,250,250,.35)'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let x = -600; x <= W + 600; x += 16) { const y = seaY + Math.sin(x * 0.03 + t * 1.5) * amp + Math.sin(x * 0.011 - t) * 2; x === -600 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(158,240,230,.08)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 14; i++) { const y = seaY + 40 + ((i * 97) % (H - seaY - 40)), x = ((i * 131 + t * (6 + i % 4 * 3)) % (W + 160)) - 80; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 40, y); ctx.stroke(); }
+  // pieces
+  ctx.textAlign = 'center';
+  for (const p of G.pieces) {
+    if (p.state === 'ship' || (p.state === 'hidden' && G.crashT < 0.9)) continue;
+    const sink = p.state === 'sea' ? clamp(1 - p.float / 8, 0, 1) : p.state === 'sinking' ? 1 : 0;
+    ctx.save(); ctx.translate(p.x, p.y + sink * 8); ctx.rotate(p.a); ctx.scale(p.sc, p.sc);
+    ctx.globalAlpha = p.alpha * (1 - sink * 0.5);
+    if (p.state === 'held') { ctx.shadowColor = p.weak ? '#ffd27a' : '#9ef0e6'; ctx.shadowBlur = 18; }
+    else if (G.order && p.t === G.order.t && p.state === 'sea') { ctx.shadowColor = '#ffd27a'; ctx.shadowBlur = 16 + 8 * Math.sin(t * 8); }
+    else if (p.curse) { ctx.shadowColor = '#c48cff'; ctx.shadowBlur = 12 + 5 * Math.sin(t * 3 + p.bob); }
+    else if (p.glow) { ctx.shadowColor = '#9ef0e6'; ctx.shadowBlur = 14 * p.glow; }
+    else if (p.t === 'chest') { ctx.shadowColor = '#e0b04a'; ctx.shadowBlur = 8 + 4 * Math.sin(t * 4); }
+    drawPart(p.t, p.w, p.h, 0);
+    ctx.restore();
+    const box = aabb(p.x, p.y, p.w * p.sc, p.h * p.sc, p.a);
+    if (p.curse && (p.state === 'sea' || p.state === 'held' || p.state === 'fall')) { ctx.font = 'italic bold 13px Georgia'; ctx.fillStyle = '#e2c8ff'; ctx.strokeStyle = 'rgba(20,6,40,.85)'; ctx.lineWidth = 3; ctx.strokeText(CURSE[p.curse], p.x, box.y1 + 14); ctx.fillText(CURSE[p.curse], p.x, box.y1 + 14); }
+    if (p.state === 'held' && p.weak) { ctx.font = 'bold 13px Georgia'; ctx.fillStyle = '#ffd27a'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.strokeText('needs another mind', p.x, box.y0 - 8); ctx.fillText('needs another mind', p.x, box.y0 - 8); }
+    if (sink > 0.2 && p.state === 'sea' && Math.sin(t * 10) > 0) { ctx.fillStyle = 'rgba(255,140,110,.85)'; ctx.font = 'bold 13px Georgia'; ctx.fillText('!', p.x, box.y0 - 6); }
+  }
+  // tether
+  if (G.capt && HP.length) { ctx.save(); ctx.strokeStyle = 'rgba(158,240,230,.35)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 6]); ctx.beginPath(); ctx.moveTo(G.capt.x, G.capt.y); ctx.lineTo(HP[0].x, HP[0].y); ctx.stroke(); ctx.restore(); }
+  const twm = twistMind(); if (twm) { const gm = [...G.minds.values()].find(m => m.role === 'grip'); if (gm) { ctx.save(); ctx.strokeStyle = 'rgba(255,210,122,.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(gm.x, gm.y); ctx.lineTo(twm.x, twm.y); ctx.stroke(); ctx.restore(); } }
+  for (const m of G.minds.values()) {
+    const P = m.held, px = m.x, py = m.y;
+    ctx.save(); ctx.strokeStyle = m.col; ctx.lineWidth = 2.5; ctx.shadowColor = m.col; ctx.shadowBlur = 10; ctx.globalAlpha = 0.9;
+    if (P) {
+      const dx = P.x - px, dy = P.y - py, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+      ctx.beginPath(); for (let i = 0; i <= 18; i++) { const k = i / 18, off = Math.sin(k * Math.PI) * Math.sin(t * 14 + k * 9 + m.ci) * 6; const x = px + dx * k + nx * off, y = py + dy * k + ny * off; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(px, py, 15, 9, 0, 0, 7); ctx.stroke(); ctx.fillStyle = m.col; ctx.beginPath(); ctx.arc(px, py, 4, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  for (const r of G.ripples) { ctx.strokeStyle = 'rgba(158,240,230,' + (r.life / 0.8 * 0.8) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.45, 0, 0, 7); ctx.stroke(); }
+  if (G.phase === 'crash' && G.crashT > 0.75 && G.crashT < 2) {
+    const a = clamp(1 - (G.crashT - 1.3) / 0.7, 0, 1);
+    ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#3a0d0a'; ctx.lineWidth = 6; ctx.font = 'bold 54px Georgia'; ctx.textAlign = 'center';
+    ctx.strokeText('KRAKEN!', W / 2, G.ship.y - 140); ctx.fillText('KRAKEN!', W / 2, G.ship.y - 140); ctx.globalAlpha = 1;
+    // tentacle sweeping through
+    const k = clamp((G.crashT - 0.5) / 0.7, 0, 1), tx = lerp(-80, W + 80, k);
+    ctx.strokeStyle = '#6b3a7a'; ctx.lineCap = 'round'; ctx.lineWidth = 26; ctx.globalAlpha = Math.sin(k * Math.PI);
+    ctx.beginPath(); ctx.moveTo(tx - 160, seaY + 40); ctx.quadraticCurveTo(tx - 40, seaY - 200, tx + 40, G.ship.y - 60); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+  } else if (G.phase === 'crash' && G.crashT < 0.75) {
+    ctx.globalAlpha = Math.min(1, G.crashT * 3) * 0.9; ctx.fillStyle = '#fff'; ctx.font = 'italic 20px Georgia'; ctx.textAlign = 'center';
+    ctx.fillText('The ' + G.ship.name + ', sailing quietly…', W / 2, G.ship.y - G.ship.mastH - 50); ctx.globalAlpha = 1;
+  }
+  SAILCOL = '#efe2c0';
+  if (G.floats) for (const f of G.floats) { ctx.globalAlpha = Math.min(1, f.life); ctx.font = 'bold 16px Georgia'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = f.gold ? '#ffd27a' : '#d8fffa'; ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y); ctx.globalAlpha = 1; }
+  if (storm > 0 && !RM) { ctx.strokeStyle = 'rgba(200,220,240,' + (0.35 * storm) + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let i = 0; i < 70 * storm; i++) { const x = (i * 73.3 + t * 300) % (W + 200) - 100, y = (i * 151.7 + t * 900) % (H + 100) - 50; ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 18); } ctx.stroke(); }
+}
+
+function drawTopShip(x, y, li, st, colSail, hp) {
+  const len = 52 + li * 10, wid = 20 + li * 3;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(3, 5, wid * 0.6, len * 0.52, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, -len / 2); ctx.quadraticCurveTo(wid / 2, -len * 0.3, wid / 2, len * 0.15); ctx.quadraticCurveTo(wid / 2, len / 2, 0, len / 2); ctx.quadraticCurveTo(-wid / 2, len / 2, -wid / 2, len * 0.15); ctx.quadraticCurveTo(-wid / 2, -len * 0.3, 0, -len / 2); ctx.closePath();
+  ctx.fillStyle = '#8b5a33'; ctx.fill(); ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,20,8,.4)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = -2; i <= 2; i++) { ctx.moveTo(i * wid * 0.15, -len * 0.3); ctx.lineTo(i * wid * 0.15, len * 0.4); } ctx.stroke();
+  if (st) {
+    if (st.hpMax && hp < st.hpMax) { ctx.strokeStyle = '#1a0d05'; ctx.lineWidth = 1.5; for (let i = 0; i < st.hpMax - hp; i++) { const cy = -len * 0.2 + i * 9 % (len * 0.6); ctx.beginPath(); ctx.moveTo(-wid * 0.3, cy); ctx.lineTo(0, cy + 4); ctx.lineTo(wid * 0.25, cy - 2); ctx.stroke(); } }
+    ctx.fillStyle = '#26262e'; for (let i = 0; i < st.cannons; i++) { const side = i % 2 ? 1 : -1, cy = -len * 0.1 + Math.floor(i / 2) * 12; ctx.fillRect(side * wid / 2 - (side > 0 ? 0 : 6), cy, 6, 4); }
+  }
+  const n = st ? Math.max(st.sails, 0) : 1;
+  for (let i = 0; i < n; i++) { const cy = -len * 0.25 + i * (len * 0.55 / Math.max(1, n)); ctx.fillStyle = colSail; ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-wid * 0.9, cy); ctx.quadraticCurveTo(0, cy - 10, wid * 0.9, cy); ctx.lineTo(wid * 0.8, cy + 6); ctx.quadraticCurveTo(0, cy - 3, -wid * 0.8, cy + 6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (!st || st.flag) { ctx.fillStyle = st ? '#141418' : '#7a1c1c'; ctx.fillRect(-1, len * 0.3, 10, 7); }
+  ctx.restore();
+}
+function drawSailScene() {
+  const t = G.t, st = G.st, sy = H - 150, sp = objSpeed();
+  ctx.fillStyle = '#0d4a5c'; ctx.fillRect(-2000, -2000, W + 4000, H + 4000);
+  ctx.strokeStyle = 'rgba(180,240,240,.13)'; ctx.lineWidth = 2;
+  for (let j = 0; j < 22; j++) { const y = ((j * 60 + S.scroll) % (H + 120)) - 60; for (let i = -2; i < 7; i++) { const x = i * 110 + (j % 2) * 55 + Math.sin(t + j) * 8; ctx.beginPath(); ctx.arc(x, y, 14, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); } }
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; for (const w of S.wake) { ctx.globalAlpha = w.life / 1.2 * 0.5; ctx.beginPath(); ctx.arc(w.x + (1.2 - w.life) * 18 * Math.sign(w.x - S.x || 1), w.y, 3, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+  // landfall island appears near the end
+  const left = S.D - S.prog;
+  if (left < sp * 4) { const iy = sy - left / G.st.speed * sp - 150; ctx.fillStyle = '#e8d49a'; ctx.beginPath(); ctx.ellipse(W / 2, iy, 230, 110, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#3f7a3a'; ctx.beginPath(); ctx.ellipse(W / 2, iy - 15, 170, 75, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#2d5a2a'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc(W / 2 - 100 + i * 40, iy - 20 + Math.sin(i) * 20, 16, 0, 7); ctx.fill(); } }
+  for (const o of S.obs) {
+    if (o.y < -o.r) { if (st.nest) { const a = 0.5 + 0.5 * Math.sin(t * 10); ctx.fillStyle = o.k === 'coin' ? 'rgba(224,176,74,' + a + ')' : 'rgba(255,120,90,' + a + ')'; ctx.beginPath(); ctx.moveTo(o.x - 10, 66); ctx.lineTo(o.x + 10, 66); ctx.lineTo(o.x, 80); ctx.closePath(); ctx.fill(); } continue; }
+    if (o.k === 'rock') { ctx.fillStyle = '#5d636b'; ctx.strokeStyle = '#2b2f35'; ctx.lineWidth = 2; ctx.beginPath(); o.sh.forEach((m, i) => { const a = i / o.sh.length * 6.283, x = o.x + Math.cos(a) * o.r * m, y = o.y + Math.sin(a) * o.r * m; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * 1.15, 0.2, 2.6); ctx.stroke(); }
+    else if (o.k === 'rival') drawTopShip(o.x, o.y, o.cls || 0, null, '#c44b3c', 1);
+    else if (o.k === 'coin') { ctx.fillStyle = '#e0b04a'; ctx.strokeStyle = '#7a5a12'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(o.x, o.y, o.r * (0.7 + 0.3 * Math.abs(Math.sin(t * 4 + o.y))), 0, 7); ctx.fill(); ctx.stroke(); }
+    else if (o.k === 'kraken') {
+      ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(o.x, o.y + 10, o.r * 1.3, o.r * 0.6, 0, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#6b3a7a'; ctx.lineCap = 'round'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(o.x, o.y + 10);
+      for (let i = 1; i <= 8; i++) ctx.lineTo(o.x + Math.sin(o.ph + i * 0.7) * i * 3, o.y + 10 - i * 6); ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = '#e6b8e8'; for (let i = 2; i <= 7; i += 2) { ctx.beginPath(); ctx.arc(o.x + Math.sin(o.ph + i * 0.7) * i * 3, o.y + 10 - i * 6, 2, 0, 7); ctx.fill(); }
+    }
+  }
+  ctx.fillStyle = '#1a1a1f'; for (const b of S.balls) { ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, 7); ctx.fill(); }
+  if (isFleet() && S.fleet) drawFleet(t);
+  else if (!(S.inv > 0 && Math.sin(t * 30) > 0)) drawTopShip(S.x, sy, st.li, st, '#efe2c0', S.hp);
+  if (!isFleet() && st.sails === 0) { ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = 'italic 13px Georgia'; ctx.textAlign = 'center'; ctx.fillText('rowing…', S.x, sy + 50 + st.li * 5); }
+}
+
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b2b3a'; ctx.fillRect(0, 0, cw, ch);
+  let sx = 0, sy = 0; if (G.shake > 0 && !RM) { sx = rand(-1, 1) * G.shake; sy = rand(-1, 1) * G.shake; }
+  if (G.rot) ctx.setTransform(0, dpr * scale, -dpr * scale, 0, dpr * (offX + sx + scale * LW), dpr * (offY + sy));
+  else ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (offX + sx), dpr * (offY + sy));
+  if (G.phase === 'sail' || (G.phase === 'result' && G.st && S.prog > 0 && G.lastScene === 'sail')) drawSailScene();
+  else if (G.ship) drawBuildScene();
+  else drawTitleScene();
+  for (const p of G.parts) {
+    ctx.globalAlpha = clamp(p.life / p.max, 0, 1);
+    if (p.ring) { ctx.strokeStyle = p.col; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.stroke(); }
+    else { ctx.fillStyle = p.col; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawTitleScene() {
+  const t = G.t, seaY = H * 0.55;
+  const sky = ctx.createLinearGradient(0, 0, 0, seaY); sky.addColorStop(0, '#1b1640'); sky.addColorStop(1, '#d9825a');
+  ctx.fillStyle = sky; ctx.fillRect(-2000, -2000, W + 4000, seaY + 2000);
+  ctx.fillStyle = '#ffd38a'; ctx.beginPath(); ctx.arc(W * 0.7, seaY - 30, 40, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0f4f5e'; ctx.fillRect(-2000, seaY, W + 4000, H + 2000);
+  ctx.strokeStyle = 'rgba(220,250,250,.3)'; ctx.lineWidth = 2; ctx.beginPath(); for (let x = -600; x <= W + 600; x += 16) { const y = seaY + Math.sin(x * 0.03 + t * 1.5) * 3; x === -600 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+  const pieces = [['plank', 120, 20], ['sail', 90, 80], ['mast', 10, 120], ['wheel', 34, 34], ['flag', 30, 20], ['cannon', 34, 14]];
+  pieces.forEach((q, i) => { ctx.save(); ctx.translate(70 + i * 76, seaY + 60 + (i % 2) * 70 + Math.sin(t * 1.5 + i) * 4); ctx.rotate(q[0] === 'mast' ? 1.4 : Math.sin(i * 3) * 0.5); ctx.scale(0.8, 0.8); drawPart(q[0], q[1], q[2], 0); ctx.restore(); });
+}
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function frame(now) {
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!G.paused) {
+    G.t += dt;
+    if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
+    if (G.phase === 'crash') {
+      G.crashT += dt;
+      if (G.crashT >= 0.9 && G.pieces.some(p => p.state === 'ship')) explode();
+      updateBuild(dt); G.storm = G.stormMax;
+      if (G.crashT >= 2.2) { G.phase = 'build'; toast({ classic: 'Hold a piece to grip it with your mind', haunted: 'Purple pieces are haunted. Read their labels.', fleet: 'Rebuild your flagship. Her guns will grow the fleet.', free: 'No outlines. Hold a piece against the keel to stick it on.' }[LAB.mode], 2.8); }
+    } else if (G.phase === 'build') updateBuild(dt);
+    else if (G.phase === 'sail') { (isFleet() ? updateFleetSail : updateSail)(dt); G.lastScene = 'sail'; }
+    else if (G.phase === 'launch') updateLaunch(dt);
+    if (G.phase === 'build' && isFleet()) daveBuild(dt);
+    if (G.floats) { for (const f of G.floats) { f.y -= 30 * dt; f.life -= dt; } G.floats = G.floats.filter(f => f.life > 0); }
+    if (G.phase !== 'build' && G.phase !== 'launch' && daveTimer > 0) { daveTimer -= dt; if (daveTimer <= 0) $('dave').classList.add('hide'); }
+    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch') G.lastScene = 'build';
+    for (const r of G.ripples) { r.r += 260 * dt; r.life -= dt; } G.ripples = G.ripples.filter(r => r.life > 0);
+    for (const p of G.parts) { p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } G.parts = G.parts.filter(p => p.life > 0);
+    if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('on'); }
+    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'sail' || G.phase === 'launch') updateHud();
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+resize(); showTitle(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
