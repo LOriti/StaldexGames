@@ -822,7 +822,7 @@ function showTitle() {
     '<div role="group" aria-label="Way to play">' + MODES.map(x => '<button type="button" class="mode" data-act="mode" data-k="' + x.k + '" aria-pressed="' + (x.k === LAB.mode) + '"><b>' + x.name + sub(x) + '</b><small>' + x.desc + '</small></button>').join('') + '</div>' +
     (m.k === 'fleet' && (fl || save.campBest) ? '<p>' + (fl ? 'Your campaign: sea ' + ((fl.sea || 0) + 1) + ' of 5, ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') + ', power ' + fl.power + (fl.strikes ? ', ' + fl.strikes + ' of 3 strikes' : '') + '.' + (fl.rival ? ' Next: ' + fl.rival.name + ', power ' + fl.rival.power + '.' : '') : '') + (save.campBest ? ' Best score: ' + save.campBest.score + ' (' + save.campBest.rank + ').' : '') + '</p>' : '') +
     '<p class="lbl">How ' + m.name + ' plays</p><ul>' + how.map(h => '<li>' + h + '</li>').join('') + '</ul>' +
-    soundRow() + '<p class="fine">Gold and mind training are shared by Classic, Haunted and Free build; each keeps its own voyage. Esc or ? pauses. <a href="./">staldex.com</a></p>', G.titleFocus || '[data-act=play]');
+    soundRow() + '<p class="fine">Gold and mind training are shared by Classic, Haunted and Free build; each keeps its own voyage. Esc or ? pauses. Captain Dave\u2019s voice: Piper neural TTS, VCTK speaker p237 (CC BY 4.0). <a href="./">staldex.com</a></p>', G.titleFocus || '[data-act=play]');
   G.titleFocus = null;
 }
 function showHelp() {
@@ -854,14 +854,14 @@ $('card').addEventListener('click', e => {
   else if (a === 'buy') { const k = b.dataset.k, c = COST[save.up[k]]; if (save.gold >= c && save.up[k] < 3) { save.gold -= c; save.up[k]++; persist(); showShop(); } }
   else if (a === 'resume') { G.paused = false; hideOverlay(); }
   else if (a === 'seago') nextWreck();
-  else if (a === 'snd' || a === 'vox') { if (a === 'snd') setSound(save.sound === false); else { save.voice = save.voice === false; persist(); if (save.voice) daveVoice('Aye, that\u2019s me.'); else if (window.speechSynthesis) speechSynthesis.cancel(); } const row = b.closest('.snd'); if (row) { row.outerHTML = soundRow(); const nb = $('card').querySelector('[data-act=' + a + ']'); if (nb) nb.focus(); } }
+  else if (a === 'snd' || a === 'vox') { if (a === 'snd') setSound(save.sound === false); else { save.voice = save.voice === false; persist(); if (save.voice) dave('aye'); else voxStop(); } const row = b.closest('.snd'); if (row) { row.outerHTML = soundRow(); const nb = $('card').querySelector('[data-act=' + a + ']'); if (nb) nb.focus(); } }
   else if (a === 'title') { G.paused = false; showTitle(); }
 });
 $('bSail').addEventListener('click', () => { if (G.phase === 'build') finishBuild(); });
 $('bHelp').addEventListener('click', showHelp);
 $('bSnd').addEventListener('click', () => setSound(save.sound === false));
 function soundRow() { return '<p class="fine snd"><button data-act="snd" class="ghost tiny" type="button">' + (save.sound === false ? '\ud83d\udd07 Sound off' : '\ud83d\udd0a Sound on') + '</button> <button data-act="vox" class="ghost tiny" type="button">' + (save.voice === false ? 'Dave\u2019s voice off' : '\ud83d\udde3 Dave\u2019s voice on') + '</button></p>'; }
-addEventListener('pointerdown', function unlockAudio() { actx(); try { if (window.speechSynthesis && save.voice !== false) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {} removeEventListener('pointerdown', unlockAudio, true); }, true);
+addEventListener('pointerdown', function unlockAudio() { actx(); removeEventListener('pointerdown', unlockAudio, true); }, true);
 let lastTurn = 0;
 function turnHeld(dir) {
   const now = performance.now(); if (now - lastTurn < 140) return; lastTurn = now;
@@ -927,7 +927,7 @@ addEventListener('keydown', e => {
   if (KL[e.key] && G.phase === 'sail') { keysDown.add(KL[e.key]); S.keys = [...keysDown].reduce((a, b) => a + b, 0); e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (/^[qe]$/i.test(e.key)) G.rotKey = 0; if (KL[e.key]) { keysDown.delete(KL[e.key]); S.keys = [...keysDown].reduce((a, b) => a + b, 0); if (!S.keys) S.tx = S.x; } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { showHelp(); if (window.speechSynthesis) speechSynthesis.cancel(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { showHelp(); voxStop(); } });
 addEventListener('resize', resize);
 
 /* ---------- two-thumb building (fleet mode) ---------- */
@@ -1043,16 +1043,27 @@ const SFX = {
   lose: () => [392, 330, 247].forEach((f, i) => tone(f, 0.34, 'triangle', 0.14, null, i * 0.2)),
   fanfare: () => [392, 523, 659, 784, 659, 1047].forEach((f, i) => tone(f, i === 5 ? 0.6 : 0.2, 'triangle', 0.14, null, i * 0.14))
 };
-/* Captain Dave's voice: the device's own speech, as Scottish as it has; gruff gibberish if it has none */
-let DAVEV = null, voicesTried = false;
-function pickVoice() {
-  const ss = window.speechSynthesis; if (!ss) return null;
-  const vs = ss.getVoices(); if (!vs.length) return null;
-  const by = f => vs.find(f);
-  DAVEV = by(v => /fiona/i.test(v.name)) || by(v => /scot/i.test(v.name + v.lang)) || by(v => /en[-_]GB/i.test(v.lang) && /daniel|arthur|oliver|george|male/i.test(v.name)) || by(v => /en[-_]GB/i.test(v.lang)) || by(v => /^en/i.test(v.lang)) || null;
-  return DAVEV;
+/* Captain Dave's voice: recorded clips (Piper neural TTS, VCTK speaker p237, CC BY 4.0), loaded on demand */
+const VOX = { base: './mind-over-mast-voice/', buf: {}, wait: {}, cur: null };
+function voxLoad(id) {
+  if (VOX.buf[id] || VOX.wait[id]) return VOX.wait[id] || Promise.resolve(VOX.buf[id]);
+  const c = actx(); if (!c) return Promise.resolve(null);
+  VOX.wait[id] = fetch(VOX.base + id + '.mp3').then(r => r.ok ? r.arrayBuffer() : null)
+    .then(a => a ? new Promise((res, rej) => c.decodeAudioData(a, res, rej)) : null)
+    .then(b => { VOX.buf[id] = b; delete VOX.wait[id]; return b; }).catch(() => { delete VOX.wait[id]; return null; });
+  return VOX.wait[id];
 }
-if (window.speechSynthesis) { try { speechSynthesis.onvoiceschanged = () => pickVoice(); pickVoice(); } catch (e) {} }
+function voxStop() { if (VOX.cur) { try { VOX.cur.stop(); } catch (e) {} VOX.cur = null; } }
+function voxPlay(id) {
+  const c = actx(); if (!c) return;
+  const asked = performance.now();
+  voxLoad(id).then(b => {
+    if (!b || save.voice === false || save.sound === false || performance.now() - asked > 1500) return;
+    voxStop(); const src = c.createBufferSource(), g = c.createGain(); g.gain.value = 1.1;
+    src.buffer = b; src.connect(g); g.connect(AC.out); src.start(); VOX.cur = src; G.daveTalk = b.duration;
+  });
+}
+function voxPreload(ids) { let i = 0; const next = () => { if (i < ids.length) voxLoad(ids[i++]).then(next); }; for (let k = 0; k < 4; k++) next(); }
 function babble(text) {
   const c = actx(); if (!c) return;
   const n = Math.min(16, Math.max(3, Math.round(text.split(/\s+/).length * 1.5)));
@@ -1064,51 +1075,63 @@ function babble(text) {
     o.connect(f); f.connect(g); g.connect(AC.out); o.start(t); o.stop(t + 0.09);
   }
 }
-function daveVoice(text) {
+function daveVoice(text, id) {
   if (save.voice === false || save.sound === false) return;
-  const ss = window.speechSynthesis, v = DAVEV || pickVoice();
-  const spoken = text.replace(/\b[A-Z][A-Z'’]+\b/g, w => w.charAt(0) + w.slice(1).toLowerCase());
-  if (ss && v) {
-    try { ss.cancel(); const u = new SpeechSynthesisUtterance(spoken); u.voice = v; u.lang = v.lang; u.pitch = /fiona/i.test(v.name) ? 0.45 : 0.6; u.rate = 1.08; u.volume = 1; ss.speak(u); return; } catch (e) {}
-  }
-  babble(text);
+  if (id) voxPlay(id); else babble(text);
 }
-function setSound(on) { save.sound = on; persist(); if (!on && window.speechSynthesis) speechSynthesis.cancel(); $('bSnd').textContent = on ? '🔊' : '🔇'; $('bSnd').setAttribute('aria-label', on ? 'Sound on (tap to mute)' : 'Sound off (tap to unmute)'); }
+function setSound(on) { save.sound = on; persist(); if (!on) voxStop(); $('bSnd').textContent = on ? '🔊' : '🔇'; $('bSnd').setAttribute('aria-label', on ? 'Sound on (tap to mute)' : 'Sound off (tap to unmute)'); }
 
 /* ---------- Captain Dave's fleet: back-to-back builds against the clock ---------- */
 const DERELICTS = ['Lucky Splinter', 'Damp Hope', 'Leaky Lucy', 'Old Regret', 'Spare Parts', 'Nobody’s Darling', 'Second Thoughts', 'Soggy Bottom'];
 const SAILS = ['#efe2c0', '#c44b3c', '#3d6fa8', '#3f8a5a', '#d9b23a'];
 const MEANING = { plank: '+hull', keel: '+hull', rail: '+hull', mast: '+mast', sail: '+sail', jib: '+sail', cannon: '+gun' };
-const NUM = ['', 'ONE!', 'TWO!', 'THREE!', 'FOUR!', 'FIVE!'];
 const DAVE = {
-  start: ['Anither wreck! Bolt her thegither, ya glaikit mystic! {n} seconds!', 'A {cls}, the {name}! Get her floatin afore the rivals clock us!', '{n} seconds, pal. No a second mair.', 'The {name}! Ah want her sailin by the time Ah finish this sentence!', 'Wreck aff the bow! Thumbs oot, heid on, gob shut!'],
-  order: ['{PIECE}! Ah want that {piece} NOO!', 'Where’s ma {piece}?!', 'The {piece}, ya numpty! THE {PIECE}!', 'Get us the {piece} first! FIRST!'],
-  met: ['Aye! That’s the stuff!', 'Ha! Noo we’re sailin!', 'Braw. Dinnae let it go tae yer heid.', 'See? Ye CAN listen!'],
-  miss: ['Too slow! Ma granny thinks faster, an she’s a figureheid.', 'Och, forget it!', 'Ah’ll dae it masel next time. Ah willnae. But Ah’ll THREATEN tae.'],
+  start: ['Anither wreck! Bolt her thegither, ya glaikit mystic!', 'Get her floatin afore the rivals clock us!', 'Clock\u2019s tickin, pal. No a second mair.', 'Ah want her sailin by the time Ah finish this sentence!', 'Wreck aff the bow! Thumbs oot, heid on, gob shut!'],
+  order: ['{PIECE}! Ah want that {piece} NOO!', 'Where\u2019s ma {piece}?!', 'The {piece}, ya numpty! THE {PIECE}!', 'Get us the {piece} first! FIRST!'],
+  met: ['Aye! That\u2019s the stuff!', 'Ha! Noo we\u2019re sailin!', 'Braw. Dinnae let it go tae yer heid.', 'See? Ye CAN listen!'],
+  miss: ['Too slow! Ma granny thinks faster, an she\u2019s a figureheid.', 'Och, forget it!', 'Ah\u2019ll dae it masel next time. Ah willnae. But Ah\u2019ll THREATEN tae.'],
   hurry: ['EIGHT SECONDS!', 'Faster! FASTER!', 'Ye call that psychic?!', 'The rivals are comin aboot! MOVE!'],
-  done: ['Shipshape! Send her tae the fleet!', 'Bonnie. Ah might greet. Ah’ll no.', 'Every plank! Ya magnificent weirdo!', 'Noo THAT’S a ship.'],
-  partial: ['She’s missin bits, but she floats. Jist aboot.', 'Hauf a ship’s still a ship. Legally.', 'She’ll sail. Slowly. Embarrassingly.'],
-  sink: ['She’s SINKIN! That’s comin oot yer rations!', 'No enough hull, ya bampot! Doon she goes!', 'Ah’ve seen sturdier porridge!'],
+  done: ['Shipshape! Send her tae the fleet!', 'Bonnie. Ah might greet. Ah\u2019ll no.', 'Every plank! Ya magnificent weirdo!', 'Noo THAT\u2019S a ship.'],
+  partial: ['She\u2019s missin bits, but she floats. Jist aboot.', 'Hauf a ship\u2019s still a ship. Legally.', 'She\u2019ll sail. Slowly. Embarrassingly.'],
+  sink: ['She\u2019s SINKIN! That\u2019s comin oot yer rations!', 'No enough hull, ya bampot! Doon she goes!', 'Ah\u2019ve seen sturdier porridge!'],
   drop: ['Butterfingers!', 'Dinnae DROP it!', 'Did yer brain fall oot an aw?'],
-  over: ['That’s three strikes. Walk the plank, mystic.', 'Ower the side wi ye! An take yer thumbs wi ye!'],
-  rivalNew: ['Spyglass! {rival}, power {p}. They’ll be on us in {n} ships. Build me a NAVY!', '{rival} sighted! Power {p}. {n} ships, mystic. Make them count!', 'Sails on the horizon! {rival}, power {p}, here in {n} ships!'],
+  over: ['That\u2019s three strikes. Walk the plank, mystic.', 'Ower the side wi ye! An take yer thumbs wi ye!'],
+  rivalNew: ['Spyglass! {rival} on the horizon! Build me a NAVY afore they get here!', '{rival} sighted! Make every ship count, mystic!'],
   rivalLast: ['Last wreck afore {rival} hits us! Every plank counts!', 'Here comes {rival}! This yin MATTERS!'],
-  rematch: ['They’re comin back roond in {n} ships! Get us ready this time!', 'They’ll be back in {n} ships. Ah want a REAL fleet!'],
+  rematch: ['They\u2019re comin back roond! Get us ready this time!', 'They\u2019ll be back. Ah want a REAL fleet!'],
   battle: ['Here they come! RUN OOT THE GUNS!', 'Broadsides, ya dugs! FIRE!', 'Haud the line! FIRE!'],
-  win: ['HA! Look at them run! Plunder fur everybody!', 'Victory! Somebody write this doon!', 'THAT’S how a navy does it!'],
-  lose: ['They’ve taen the {name}! Och, ya scunner!', 'We lost the {name}! Build better, mystic!'],
-  sea: ['Welcome tae {sea}. {rival} runs these waters. No fur long.', 'This is {sea}. {rival} thinks they’re hard. Let’s see.'],
-  morag: ['The Black Tide. Morag McBride’s waters. Ah’ve waited twenty year fur this, mystic.'],
-  champion: ['We did it! Morag McBride, eat yer heart oot!']
+  win: ['HA! Look at them run! Plunder fur everybody!', 'Victory! Somebody write this doon!', 'THAT\u2019S how a navy does it!'],
+  lose: ['They\u2019ve taen yin o oor ships! Och, ya scunner!', 'We lost a ship! Build better, mystic!'],
+  sea: ['Welcome tae {sea}. {rival} runs these waters. No fur long.', 'This is {sea}. {rival} thinks they\u2019re hard. Let\u2019s see.'],
+  morag: ['The Black Tide. Morag McBride\u2019s waters. Ah\u2019ve waited twenty year fur this, mystic.'],
+  champion: ['We did it! Morag McBride, eat yer heart oot!'],
+  aye: ['Aye, that\u2019s me. Captain Dave.']
 };
+const COUNT = ['', 'ONE!', 'TWO!', 'THREE!', 'FOUR!', 'FIVE!'];
+// every clip the game can play: ids match the files in mind-over-mast-voice/
+function daveLine(kind, i, vk) {
+  let s = DAVE[kind][i];
+  if (vk !== undefined && /\{piece\}|\{PIECE\}/.test(s)) { const pn = PT[vk].name.toLowerCase(); s = s.replace(/\{piece\}/g, pn).replace(/\{PIECE\}/g, pn.toUpperCase()); }
+  if (vk !== undefined && /\{rival\}|\{sea\}/.test(s)) { const S0 = SEAS[vk]; s = s.replace(/\{rival\}/g, S0.lord).replace(/\{sea\}/g, S0.name); }
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  return s.replace(/([.!?]\s+)([a-z])/g, (m, x, y) => x + y.toUpperCase());
+}
+function allDaveLines() {
+  const out = {}, pieces = ['keel', 'plank', 'rail', 'cannon', 'mast', 'sail', 'jib'];
+  for (const k in DAVE) DAVE[k].forEach((s, i) => {
+    if (/\{piece\}|\{PIECE\}/.test(s)) pieces.forEach(t => { out[k + '-' + i + '-' + t] = daveLine(k, i, t); });
+    else if (/\{rival\}|\{sea\}/.test(s)) SEAS.forEach((_, n) => { out[k + '-' + i + '-' + n] = daveLine(k, i, n); });
+    else out[k + '-' + i] = daveLine(k, i);
+  });
+  for (let c = 1; c <= 5; c++) out['count-' + c] = COUNT[c];
+  return out;
+}
 let daveTimer = 0;
 function dave(kind, v) {
-  const L = DAVE[kind]; let s = L[Math.floor(Math.random() * L.length)];
-  v = v || {};
-  s = s.replace(/\{n\}/g, v.n || '').replace(/\{cls\}/g, v.cls || '').replace(/\{name\}/g, v.name || '').replace(/\{piece\}/g, v.piece || '').replace(/\{PIECE\}/g, (v.piece || '').toUpperCase()).replace(/\{rival\}/g, v.rival || '').replace(/\{p\}/g, v.p || '').replace(/\{sea\}/g, v.sea || '');
-  daySay(s);
+  const i = Math.floor(Math.random() * DAVE[kind].length), vk = v && v.vk;
+  daySay(daveLine(kind, i, vk), kind + '-' + i + (vk !== undefined && /\{(piece|PIECE|rival|sea)\}/.test(DAVE[kind][i]) ? '-' + vk : ''));
 }
-function daySay(s) { s = s.charAt(0).toUpperCase() + s.slice(1); s = s.replace(/([.!?]\s+)([a-z])/g, (m, x, y) => x + y.toUpperCase()); daveVoice(s); $('daveTxt').textContent = s; if (!$('ov').classList.contains('on')) $('dave').classList.remove('hide'); daveTimer = 1.6 + s.length * 0.035; G.daveTalk = Math.min(1.4, daveTimer); }
+function daySay(s, id) { daveVoice(s, id); $('daveTxt').textContent = s; if (!$('ov').classList.contains('on')) $('dave').classList.remove('hide'); daveTimer = 1.6 + s.length * 0.035; G.daveTalk = Math.min(1.4, daveTimer); }
 function nextWreck() {
   G.paused = false; G.rot = false; resize();
   const n = F.n;
@@ -1120,11 +1143,12 @@ function nextWreck() {
   G.L = cls; G.order = null; G.orderCD = 5; G.hurried = false; G.lastCount = 99; G.floats = [];
   startLevel();
   const R = F.rival, left = R.at - F.n;
-  if (F.rivalNew) { F.rivalNew = false; persistFleet2(); dave(F.rematch ? 'rematch' : 'rivalNew', { rival: R.name, p: R.power, n: left }); }
-  else if (left === 1) dave('rivalLast', { rival: R.name });
-  else dave('start', { n: Math.ceil(G.storm), cls: SHIPS[cls].toLowerCase(), name });
+  if (F.rivalNew) { F.rivalNew = false; persistFleet2(); dave(F.rematch ? 'rematch' : 'rivalNew', { vk: F.sea }); }
+  else if (left === 1) dave('rivalLast', { vk: F.sea });
+  else dave('start');
 }
 function fleetStart2(fresh) {
+  if (save.voice !== false && save.sound !== false) voxPreload(Object.keys(allDaveLines()));
   if (!fresh && save.fleet && (save.fleet.v === 2 || save.fleet.v === 3)) {
     F = JSON.parse(JSON.stringify(save.fleet));
     if (F.v === 2) { // fleets from before the campaign: carry on in the sea matching lords beaten
@@ -1144,12 +1168,12 @@ function daveBuild(dt) {
     if (G.order.left <= 0) { dave('miss'); G.order = null; G.orderCD = rand(5, 8); }
   } else if (G.orderCD <= 0) {
     const need = [...new Set(G.ship.slots.filter(s => !s.filled).map(s => s.t))].filter(t => G.pieces.some(p => p.t === t && p.state === 'sea'));
-    if (need.length && G.storm > 9) { const t = need[Math.floor(Math.random() * need.length)]; G.order = { t, left: 8 }; SFX.order(); dave('order', { piece: PT[t].name.toLowerCase() }); }
+    if (need.length && G.storm > 9) { const t = need[Math.floor(Math.random() * need.length)]; G.order = { t, left: 8 }; SFX.order(); dave('order', { vk: t }); }
     G.orderCD = rand(8, 11);
   }
   const c = Math.ceil(G.storm);
   if (c <= 8 && !G.hurried) { G.hurried = true; dave('hurry'); }
-  else if (c <= 5 && c >= 1 && c < G.lastCount) { daySay(NUM[c]); SFX.tick(); }
+  else if (c <= 5 && c >= 1 && c < G.lastCount) { daySay(COUNT[c], 'count-' + c); SFX.tick(); }
   G.lastCount = Math.min(G.lastCount, c <= 5 ? c : 99);
 }
 function fleetLaunch() {
@@ -1214,7 +1238,7 @@ function showSeaCard() {
     '<p>These waters belong to <b>' + R.name + '</b>, fleet power <b>' + R.power + '</b>. You have ' + (R.at - F.n) + ' wrecks to build a fleet that can beat them.</p>' +
     '<p class="sub">Your fleet: ' + F.ships.length + (F.ships.length === 1 ? ' ship' : ' ships') + ', power ' + F.power + (F.strikes ? ', ' + F.strikes + ' of 3 strikes' : '') + '.</p>' +
     '<div class="row"><button data-act="seago" type="button">⚓ Sail on</button></div>', '[data-act=seago]');
-  dave(F.sea === SEAS.length - 1 ? 'morag' : 'sea', { sea: S0.name, rival: R.name, p: R.power });
+  dave(F.sea === SEAS.length - 1 ? 'morag' : 'sea', { vk: F.sea });
 }
 function campaignOver(won) {
   G.phase = 'result'; hideHud(); G.rot = false; resize();
@@ -1250,7 +1274,7 @@ function resolveBattle() {
   } else {
     F.strikes++; let wi = -1; F.ships.forEach((s, i) => { if (wi < 0 || s.power < F.ships[wi].power) wi = i; });
     if (wi >= 0) { const P = battlePos(), off = Math.max(0, F.ships.length - 6), at = P.mine[wi - off]; if (at) burst(at.x, at.y - 10, 30, '#c08850', 200, 1, 4, 300); const s = F.ships.splice(wi, 1)[0]; F.power = Math.max(0, F.power - s.power); B.lostName = s.name; }
-    SFX.lose(); SFX.strike(); dave('lose', { name: B.lostName || 'the last o oor pride' });
+    SFX.lose(); SFX.strike(); dave('lose');
   }
   persistFleet2(); updateHud();
 }
