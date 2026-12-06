@@ -56,6 +56,33 @@ button.ghost{background:transparent;color:inherit;border-color:currentColor}
 .card [aria-pressed=true]{background:var(--gold);border-color:var(--ink)}
 .card .chips{display:flex;flex-wrap:wrap;gap:6px}.card .chip{background:#fbf3dc;border:2px solid #b49a64;padding:6px 12px;min-height:40px}
 .card .note{background:#f7dfae;border-radius:6px;padding:8px 10px}
+.tut h2{margin:2px 0 8px}.tut .tut-step{margin:0;font-size:12px;color:#6d5634;font-style:italic}
+.tut-pic{display:block;width:100%;height:auto;border-radius:10px;margin:4px 0 8px;background:#0b2b3a}
+.tut-pc{color:#6d5634;font-style:italic}
+.tut-dots{display:flex;gap:6px;justify-content:center;margin-top:12px}.tut-dots i{width:8px;height:8px;border-radius:50%;background:#c9b07a}.tut-dots i.on{background:#24170e}
+.tut-pic g{transform-box:view-box}
+.tu-slide{animation:tuSlide 3.2s ease-in-out infinite alternate}
+.tu-spin{transform-origin:200px 58px;animation:tuSpin 3s ease-in-out infinite alternate}
+.tu-orbit{transform-origin:160px 112px;animation:tuSpin 3s ease-in-out infinite alternate}
+.tu-lock{transform-origin:200px 50px;animation:tuLock 4.2s ease-in-out infinite}
+.tu-amber{animation:tuAmber 4.2s linear infinite}.tu-click{animation:tuClick 4.2s linear infinite}
+.tu-gold{animation:tuGold 1s ease-in-out infinite alternate}.tu-plus{animation:tuPlus 2s ease-out infinite}
+.tu-glow{filter:drop-shadow(0 0 5px #9ef0e6)}
+@keyframes tuSlide{from{transform:translate(-70px,0)}to{transform:translate(70px,-6px)}}
+@keyframes tuSpin{from{transform:rotate(-38deg)}to{transform:rotate(12deg)}}
+@keyframes tuLock{0%{transform:translate(70px,62px) rotate(34deg)}45%{transform:translate(0,0) rotate(20deg)}70%{transform:translate(0,0) rotate(20deg)}82%,100%{transform:translate(0,0) rotate(0deg)}}
+@keyframes tuAmber{0%,44%{opacity:0}48%,76%{opacity:1}80%,100%{opacity:0}}
+@keyframes tuClick{0%,84%{opacity:0}88%,100%{opacity:1}}
+@keyframes tuGold{from{opacity:.65}to{opacity:1}}
+@keyframes tuPlus{0%{opacity:0;transform:translateY(8px)}30%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+@media (prefers-reduced-motion:reduce){.tut-pic *{animation:none!important}}
+#app.short .card{max-width:780px;padding:14px 18px 12px}
+#app.short .tut{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px;align-items:start}
+#app.short .tut>*{grid-column:2}
+#app.short .tut .tut-pic{grid-column:1;grid-row:1 / span 6;margin:0;align-self:center}
+#app.short .tut h2{font-size:20px;margin:0 0 4px}
+#app.short .tut p{font-size:15px;line-height:1.38;margin:4px 0}
+#app.short .tut .row{margin-top:8px}#app.short .tut-dots{margin-top:8px;justify-content:flex-start}
 .card .lbl{font-weight:bold;margin:14px 0 4px}.card .fine{font-size:13px;color:#6d5634;margin-top:12px}
 .card kbd{font-family:inherit;border:1px solid #9b8456;border-radius:3px;padding:0 4px;font-size:13px}
 .hide{display:none!important}
@@ -162,6 +189,7 @@ function resize() {
   if (G.forced) { cw = innerHeight; ch = innerWidth; app.classList.add('sideways'); app.style.width = cw + 'px'; app.style.height = ch + 'px'; app.style.transform = 'translateX(' + innerWidth + 'px) rotate(90deg)'; }
   else { cw = innerWidth; ch = innerHeight; app.classList.remove('sideways'); app.style.width = app.style.height = app.style.transform = ''; }
   cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  app.classList.toggle('short', ch < 520);
   const land = cw > ch;
   if (land) { LH = 560; LW = clamp(Math.round(LH * cw / ch), 760, 1300); } else { LW = 520; LH = Math.max(800, Math.min(1300, LW * ch / cw)); }
   G.landWorld = land;
@@ -321,7 +349,7 @@ function startLevel() {
   }
   if (isFleet() && G.job) {
     const parts = G.pieces.filter(p => p.t !== 'keel').sort(() => Math.random() - 0.5);
-    const n = Math.round(parts.length * Math.min(0.6, 0.15 + 0.04 * (F.n || 0))), kinds = ['shy', 'heavy', 'spins', 'mirror'];
+    const n = F.n ? Math.round(parts.length * Math.min(0.6, 0.15 + 0.04 * F.n)) : 0, kinds = ['shy', 'heavy', 'spins', 'mirror'];
     for (let i = 0; i < n; i++) { parts[i].curse = kinds[i % 4]; parts[i].spin = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.0); }
   }
   if (LAB.mode === 'haunted') {
@@ -354,7 +382,7 @@ function startLevel() {
     G.ship.name = G.job.name;
     if (G.job.intro === 'wreck') {
       for (const p of G.pieces) if (p.state === 'ship') { p.slot.filled = false; p.slot = null; p.state = 'hidden'; p.alpha = 0; p.x = p.tx; p.y = p.homeY; p.a = p.ta; p.sc = 0.8; }
-      G.stormMax = G.storm = Math.round(G.ship.slots.length * Math.max(3.0, 5.2 - 0.1 * (F.n || 0))); G.crashT = 3; G.phase = 'build';
+      G.stormMax = G.storm = Math.round(G.ship.slots.length * Math.max(3.0, 5.2 - 0.1 * (F.n || 0))) + (F.n ? 0 : 8); G.crashT = 3; G.phase = 'build';
       if (false) setTimeout(() => toast(G.job.derelict ? 'A derelict skiff drifts past your ship. Make her yours.' : (G.job.own ? 'Your ' : 'The rival ') + G.job.name + ' went down here. Rebuild her.', 2.6), 50);
     }
   }
@@ -779,6 +807,7 @@ function showTitle() {
     '<p>You are the psychic aboard Captain Dave’s flagship. The sea is full of wrecks, and you can put them back together with your mind. Dave would like that done faster.</p>' +
     '<div class="row"><button data-act="play" type="button">' + (m.k === 'fleet' ? (fl ? 'Continue the fleet' : 'Start a fleet') : lv ? 'Continue: the ' + shipName(lv) : 'Begin ' + m.name) + '</button>' +
     (m.k === 'fleet' && fl ? '<button data-act="newfleet" class="ghost" type="button">New fleet</button>' : '') +
+    (m.k === 'fleet' ? '<button data-act="howto" class="ghost" type="button">How to play</button>' : '') +
     (anything ? '<button data-act="reset" class="ghost" type="button">Start over</button>' : '') + '</div>' +
     '<div role="group" aria-label="Way to play">' + MODES.map(x => '<button type="button" class="mode" data-act="mode" data-k="' + x.k + '" aria-pressed="' + (x.k === LAB.mode) + '"><b>' + x.name + sub(x) + '</b><small>' + x.desc + '</small></button>').join('') + '</div>' +
     (m.k === 'fleet' && (fl || save.fleetBest) ? '<p>' + (fl ? 'Your fleet: ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') + ', power ' + fl.power + (fl.strikes ? ', ' + fl.strikes + ' of 3 strikes' : '') + '.' : '') + (save.fleetBest ? ' Best fleet power: ' + save.fleetBest + '.' : '') + '</p>' : '') +
@@ -790,14 +819,18 @@ function showHelp() {
   if (G.phase !== 'build' && G.phase !== 'sail' && G.phase !== 'crash') return;
   G.paused = true; dropAll();
   showOverlay('<h2>Paused</h2><p class="sub">' + MODES.find(x => x.k === LAB.mode).name + ', the ' + G.ship.name + '.</p><ul><li><b>Hold</b> a piece to grip it. Bring it ' + (isFree() ? 'against the ship' : 'to its outline') + ' and keep it steady.</li><li>Focus drains while you grip. At zero your grip slips.</li><li><b>Tap water</b> (25 focus) to keep nearby pieces afloat longer.</li><li>At sea: drag or <kbd>←</kbd> <kbd>→</kbd> to steer.</li></ul>' +
-    '<div class="row"><button data-act="resume" type="button">Resume</button><button data-act="title" class="ghost" type="button">Quit to title</button></div>');
+    '<div class="row"><button data-act="resume" type="button">Resume</button>' + (isFleet() ? '<button data-act="howto" class="ghost" type="button">How to play</button>' : '') + '<button data-act="title" class="ghost" type="button">Quit to title</button></div>');
 }
 $('card').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'mode') { LAB.mode = b.dataset.k; saveLab(); resize(); G.titleFocus = '[data-act=mode][data-k=' + LAB.mode + ']'; showTitle(); }
-  else if (a === 'play' && isFleet()) fleetStart2(false);
-  else if (a === 'newfleet') { LAB.mode = 'fleet'; fleetStart2(true); }
+  else if (a === 'play' && isFleet()) { if (save.tutSeen) fleetStart2(false); else showTutorial(0, 'continue'); }
+  else if (a === 'newfleet') { LAB.mode = 'fleet'; if (save.tutSeen) fleetStart2(true); else showTutorial(0, 'new'); }
+  else if (a === 'howto') showTutorial(0, G.paused ? 'resume' : 'title');
+  else if (a === 'tut-next') { if (G.tut.i < TUT.length - 1) showTutorial(G.tut.i + 1, G.tut.done); else tutorialDone(); }
+  else if (a === 'tut-back') showTutorial(Math.max(0, G.tut.i - 1), G.tut.done);
+  else if (a === 'tut-skip') tutorialDone();
   else if (a === 'fleetnext' || (a === 'next' && isFleet())) fleetContinue();
   else if (a === 'fleetgo') fleetSail();
   else if (a === 'fleetadd') fleetAdd();
@@ -873,6 +906,7 @@ const keysDown = new Set();
 addEventListener('keydown', e => {
   if ((e.key === 'r' || e.key === 'R') && isFree()) { turnHeld(1); return; }
   if ((e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') && isFleet()) { G.rotKey = /q/i.test(e.key) ? -1 : 1; return; }
+  if (G.tut && $('ov').classList.contains('on') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { const b = $('card').querySelector(e.key === 'ArrowRight' ? '[data-act=tut-next]' : '[data-act=tut-back]'); if (b) b.click(); return; }
   if (e.key === 'Escape') { if (G.paused) { G.paused = false; hideOverlay(); } else showHelp(); return; }
   if (KL[e.key] && G.phase === 'sail') { keysDown.add(KL[e.key]); S.keys = [...keysDown].reduce((a, b) => a + b, 0); e.preventDefault(); }
 });
@@ -1058,6 +1092,58 @@ function drawDave(x, y) {
   ctx.fillStyle = '#16131a'; ctx.strokeStyle = '#e0b04a'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(x - 15, y - 51); ctx.quadraticCurveTo(x + 1, y - 58, x + 17, y - 51); ctx.lineTo(x + 9, y - 63); ctx.quadraticCurveTo(x + 1, y - 70, x - 7, y - 63); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
+}
+
+/* ---------- how to play (Captain Dave's fleet) ---------- */
+const THUMB = (x, y, r) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + (r || 0) + ')"><ellipse rx="15" ry="21" fill="#e8b996" stroke="#7a4c30" stroke-width="1.5"/><ellipse cy="-9" rx="8" ry="9" fill="#f6d7bd" stroke="#b98a68" stroke-width="1"/></g>';
+const RING = (x, y, c) => '<ellipse cx="' + x + '" cy="' + y + '" rx="17" ry="10" fill="none" stroke="' + c + '" stroke-width="2.5"/>';
+const PLANK = (w) => '<path d="M' + (-w / 2) + ' -9 L' + (w / 2) + ' -9 L' + (w / 2 - 8) + ' 9 L' + (-w / 2 + 8) + ' 9 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="2"/><path d="M' + (-w / 2 + 14) + ' 0 L' + (w / 2 - 30) + ' 1" stroke="rgba(40,20,8,.35)"/>';
+const SEA = id => '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6f7a"/><stop offset="1" stop-color="#06202c"/></linearGradient></defs><rect width="400" height="150" rx="10" fill="url(#' + id + ')"/>';
+const TUT = [
+  { h: 'Grip', svg: SEA('tuA') +
+      '<g class="tu-slide"><g transform="translate(200 62) rotate(-6)" class="tu-glow">' + PLANK(150) + '</g>' +
+      '<path d="M200 70 L210 108" stroke="#9ef0e6" stroke-width="2" stroke-dasharray="3 4"/>' + RING(210, 112, '#9ef0e6') + THUMB(210, 126) + '</g>',
+    p: 'Press a piece with one thumb to grip it with your mind. It follows your thumb at a distance, so your thumb never hides it.', pc: 'On a computer: click and drag.' },
+  { h: 'Twist', svg: SEA('tuB') +
+      '<g class="tu-spin"><g transform="translate(200 58)" class="tu-glow">' + PLANK(150) + '</g></g>' +
+      RING(160, 112, '#9ef0e6') + THUMB(160, 126, -8) +
+      '<g class="tu-orbit"><path d="M160 112 L262 112" stroke="#ffd27a" stroke-width="2" stroke-dasharray="6 5"/>' + RING(262, 112, '#ffd27a') + THUMB(262, 126, 8) + '</g>' +
+      '<path d="M300 40 A40 40 0 0 1 318 84" fill="none" stroke="#ffd27a" stroke-width="2.5"/><path d="M312 80 L319 88 L324 78" fill="none" stroke="#ffd27a" stroke-width="2.5"/>',
+    p: 'Keep gripping, put your other thumb down anywhere, and twist it around the first. The piece turns with your thumbs. Move both thumbs together to carry and turn at once.', pc: 'On a computer: the mouse wheel, or Q and E.' },
+  { h: 'Lock it in', svg: SEA('tuC') +
+      '<rect width="400" height="58" rx="10" fill="#d9825a" opacity=".35"/>' +
+      '<path d="M120 41 L280 41 L270 59 L130 59 Z" fill="rgba(158,240,230,.12)" stroke="#9ef0e6" stroke-width="2" stroke-dasharray="6 4"/>' +
+      '<g class="tu-lock"><g transform="translate(200 50)" class="tu-glow">' + PLANK(160) + '</g></g>' +
+      '<g class="tu-amber"><path d="M200 18 A32 32 0 0 1 228 34" fill="none" stroke="#ffbe5a" stroke-width="3"/><text x="200" y="12" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="13" fill="#ffbe5a">twist 20°</text></g>' +
+      '<g class="tu-click"><circle cx="200" cy="50" r="30" fill="none" stroke="#d8fffa" stroke-width="3"/><text x="200" y="104" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="18" fill="#d8fffa">+hull</text></g>',
+    p: 'Bring it to its glowing outline on the wreck at the right angle. An amber arc means twist further. Keep it still and it clicks into place. Every piece adds something: hull, mast, sail or gun.' },
+  { h: 'Beat Dave’s clock', svg: SEA('tuD') +
+      '<g transform="translate(40 128)"><rect x="-6" y="-14" width="4" height="14" fill="#1d1a22"/><rect x="2" y="-14" width="4" height="14" fill="#1d1a22"/><rect x="-11" y="-44" width="22" height="31" rx="4" fill="#9c2b23" stroke="#3b0f0b"/><path d="M9 -37 L28 -52" stroke="#9c2b23" stroke-width="6" stroke-linecap="round"/><circle cx="1" cy="-53" r="9" fill="#e0b48a"/><path d="M-8 -53 Q1 -33 10 -53 Z" fill="#3a2a1c"/><ellipse cx="3" cy="-48" rx="3" ry="2.5" fill="#2a0d0a"/><path d="M-17 -60 Q1 -68 19 -60 L10 -74 Q1 -81 -8 -74 Z" fill="#16131a" stroke="#e0b04a"/></g>' +
+      '<g><rect x="78" y="14" width="138" height="34" rx="9" fill="#f3e6c4" stroke="#24170e" stroke-width="2"/><text x="88" y="27" font-family="Georgia" font-size="9" font-weight="bold" fill="#9c2b23">CAPTAIN DAVE</text><text x="88" y="42" font-family="Georgia" font-size="14" font-weight="bold" fill="#24170e">MAST! Now!</text></g>' +
+      '<g class="tu-gold" transform="translate(212 104) rotate(-70)"><rect x="-5" y="-48" width="10" height="96" rx="3" fill="#7a4c28" stroke="#ffd27a" stroke-width="3"/></g>' +
+      '<text x="262" y="92" font-family="Georgia" font-weight="bold" font-size="17" fill="#ffd27a" class="tu-plus">+4s</text>' +
+      '<g transform="translate(248 16)"><rect width="140" height="24" rx="12" fill="#a8322a" stroke="#ff8a6a"/><text x="70" y="16" text-anchor="middle" font-family="Georgia" font-size="12" fill="#fff">Dave’s patience 0:08</text></g>' +
+      '<text x="318" y="138" text-anchor="middle" font-family="Georgia" font-size="22" font-weight="bold" fill="#ff8a6a">✗ ✗ ✗</text><text x="318" y="112" text-anchor="middle" font-family="Georgia" font-size="11" fill="#f3e6c4">three strikes: the plank</text>',
+    p: 'Dave’s patience is the clock. When he shouts for a piece it glows gold: place one in time for +4 seconds. When time runs out she launches as she is. Under half a hull, she sinks for a strike. Three strikes and you walk the plank. Purple pieces are haunted: read their labels.' }
+];
+function showTutorial(i, done) {
+  G.tut = { i, done };
+  const t = TUT[i], last = i === TUT.length - 1;
+  showOverlay('<div class="tut"><p class="tut-step">How to play · ' + (i + 1) + ' of ' + TUT.length + '</p><h2>' + t.h + '</h2>' +
+    '<svg class="tut-pic" viewBox="0 0 400 150" role="img" aria-label="' + t.h + '">' + t.svg + '</svg>' +
+    '<p>' + t.p + (t.pc ? ' <span class="tut-pc">' + t.pc + '</span>' : '') + '</p>' +
+    '<div class="row">' + (i ? '<button data-act="tut-back" class="ghost" type="button">Back</button>' : '') +
+    '<button data-act="tut-next" type="button">' + (last ? (done === 'resume' ? 'Back to the wreck' : 'Aye, Captain!') : 'Next') + '</button>' +
+    (last ? '' : '<button data-act="tut-skip" class="ghost" type="button">Skip</button>') + '</div>' +
+    '<div class="tut-dots" aria-hidden="true">' + TUT.map((_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('') + '</div></div>', '[data-act=tut-next]');
+}
+function tutorialDone() {
+  const d = G.tut && G.tut.done; G.tut = null;
+  if (!save.tutSeen) { save.tutSeen = true; persist(); }
+  if (d === 'new') fleetStart2(true);
+  else if (d === 'continue') fleetStart2(false);
+  else if (d === 'resume') { G.paused = false; hideOverlay(); }
+  else showTitle();
 }
 
 /* ---------- fleet mode ---------- */
