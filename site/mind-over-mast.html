@@ -21,6 +21,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .bar i{display:block;width:84px;height:8px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden}
 .bar b{display:block;height:100%;width:50%;background:var(--mind);border-radius:5px;transition:background .2s}
 .bar b.low{background:#ff8a6a}
+#hRival.ahead{border-color:#7fdc8f;color:#c8f5cf}#hRival.behind{border-color:#ff8a6a;color:#ffd0c4}
 #hTime.low{background:#a8322a;color:#fff;border-color:#ff8a6a}
 #hProg b{background:var(--gold)}
 .sp{flex:1}
@@ -98,6 +99,7 @@ button.ghost{background:transparent;color:inherit;border-color:currentColor}
   <div class="pill" id="hTime">Storm 1:00</div>
   <div class="pill" id="hHp"></div>
   <div class="pill bar" id="hProgWrap"><span>Voyage</span><i><b id="hProg"></b></i></div>
+  <div class="pill hide" id="hRival"></div>
   <div class="pill" id="hGold">◉ 0</div>
   <span class="sp"></span>
   <button id="bTurn" type="button" aria-label="Turn the held piece a quarter turn">↻ Turn</button>
@@ -779,9 +781,11 @@ function showHud() { $('hud').classList.remove('hide'); updateHud(); }
 function hideHud() { $('hud').classList.add('hide'); }
 function fmt(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function updateHud() {
-  const build = G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch', sail = G.phase === 'sail', fb = isFleet() && build;
-  $('hFocusWrap').classList.toggle('hide', !build); $('hTime').classList.toggle('hide', !build); $('bSail').classList.toggle('hide', !build); $('bSail').textContent = isFleet() ? '\u2693 Launch her' : '\u26f5 Set sail'; $('bSail').classList.toggle('hide', !build || G.phase === 'launch'); $('bTurn').classList.toggle('hide', !(build && isFree()));
-  $('hHp').classList.toggle('hide', !sail && !fb); if (fb) $('hHp').textContent = '\u2691 ' + F.ships.length + ' \u00b7 power ' + F.power + (F.strikes ? ' \u00b7 ' + '\u2717'.repeat(F.strikes) : ''); $('hProgWrap').classList.toggle('hide', !sail);
+  const build = G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch' || G.phase === 'battle', sail = G.phase === 'sail', fb = isFleet() && build;
+  $('hFocusWrap').classList.toggle('hide', !build); $('hTime').classList.toggle('hide', !build); $('bSail').classList.toggle('hide', !build); $('bSail').textContent = isFleet() ? '\u2693 Launch her' : '\u26f5 Set sail'; $('bSail').classList.toggle('hide', !build || G.phase === 'launch' || G.phase === 'battle'); $('bTurn').classList.toggle('hide', !(build && isFree()));
+  $('hHp').classList.toggle('hide', !sail && !fb); if (fb) { $('hHp').textContent = '\u2691 ' + F.ships.length + ' \u00b7 power ' + F.power + (F.strikes ? ' \u00b7 ' + '\u2717'.repeat(F.strikes) : ''); }
+  $('hRival').classList.toggle('hide', !fb || !F.rival); if (fb && F.rival) { const left = F.rival.at - F.n; $('hRival').textContent = '\u2694 ' + F.rival.power + (G.phase === 'battle' ? ' now' : ' in ' + Math.max(0, left)); $('hRival').title = F.rival.name + ', power ' + F.rival.power; $('hRival').classList.toggle('ahead', F.power >= F.rival.power); $('hRival').classList.toggle('behind', F.power < F.rival.power); }
+  $('hProgWrap').classList.toggle('hide', !sail);
   if (G.ship) $('hLevel').textContent = G.ship.name + (build ? ' · ' + (isFree() ? G.free.length + ' on' : G.ship.slots.filter(s => s.filled).length + '/' + G.ship.slots.length) : '');
   $('hGold').textContent = '◉ ' + save.gold; $('hGold').classList.toggle('hide', isFleet());
   if (build) {
@@ -810,7 +814,7 @@ function showTitle() {
     (m.k === 'fleet' ? '<button data-act="howto" class="ghost" type="button">How to play</button>' : '') +
     (anything ? '<button data-act="reset" class="ghost" type="button">Start over</button>' : '') + '</div>' +
     '<div role="group" aria-label="Way to play">' + MODES.map(x => '<button type="button" class="mode" data-act="mode" data-k="' + x.k + '" aria-pressed="' + (x.k === LAB.mode) + '"><b>' + x.name + sub(x) + '</b><small>' + x.desc + '</small></button>').join('') + '</div>' +
-    (m.k === 'fleet' && (fl || save.fleetBest) ? '<p>' + (fl ? 'Your fleet: ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') + ', power ' + fl.power + (fl.strikes ? ', ' + fl.strikes + ' of 3 strikes' : '') + '.' : '') + (save.fleetBest ? ' Best fleet power: ' + save.fleetBest + '.' : '') + '</p>' : '') +
+    (m.k === 'fleet' && (fl || save.fleetBest) ? '<p>' + (fl ? 'Your fleet: ' + fl.ships.length + (fl.ships.length === 1 ? ' ship' : ' ships') + ', power ' + fl.power + (fl.strikes ? ', ' + fl.strikes + ' of 3 strikes' : '') + '.' + (fl.rival ? ' Next rival: ' + fl.rival.name + ', power ' + fl.rival.power + '.' : '') : '') + (save.fleetBest ? ' Best fleet power: ' + save.fleetBest + '.' : '') + '</p>' : '') +
     '<p class="lbl">How ' + m.name + ' plays</p><ul>' + how.map(h => '<li>' + h + '</li>').join('') + '</ul>' +
     '<p class="fine">Gold and mind training are shared by Classic, Haunted and Free build; each keeps its own voyage. Esc or ? pauses. <a href="./">staldex.com</a></p>', G.titleFocus || '[data-act=play]');
   G.titleFocus = null;
@@ -825,8 +829,8 @@ $('card').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'mode') { LAB.mode = b.dataset.k; saveLab(); resize(); G.titleFocus = '[data-act=mode][data-k=' + LAB.mode + ']'; showTitle(); }
-  else if (a === 'play' && isFleet()) { if (save.tutSeen) fleetStart2(false); else showTutorial(0, 'continue'); }
-  else if (a === 'newfleet') { LAB.mode = 'fleet'; if (save.tutSeen) fleetStart2(true); else showTutorial(0, 'new'); }
+  else if (a === 'play' && isFleet()) { if (!save.tutSeen) showTutorial(0, 'continue'); else if (!save.rivalSeen) showTutorial(4, 'continue'); else fleetStart2(false); }
+  else if (a === 'newfleet') { LAB.mode = 'fleet'; if (!save.tutSeen) showTutorial(0, 'new'); else if (!save.rivalSeen) showTutorial(4, 'new'); else fleetStart2(true); }
   else if (a === 'howto') showTutorial(0, G.paused ? 'resume' : 'title');
   else if (a === 'tut-next') { if (G.tut.i < TUT.length - 1) showTutorial(G.tut.i + 1, G.tut.done); else tutorialDone(); }
   else if (a === 'tut-back') showTutorial(Math.max(0, G.tut.i - 1), G.tut.done);
@@ -960,7 +964,7 @@ function drawHome(bobY) {
   const hs = G.homeShip, hx = 40, hy = G.ship.y + 4 + bobY * 1.4;
   // the rest of the fleet, waiting on the horizon
   F.ships.slice(-6).forEach((s, i) => {
-    const m = makeShip(s.cls); ctx.save(); ctx.globalAlpha = 0.4; ctx.translate(W - 70 - i * 78, G.seaY - 4 + Math.sin(G.t + i) * 1.5); ctx.scale(0.28, 0.28);
+    const m = makeShip(s.cls); ctx.save(); ctx.globalAlpha = G.phase === 'battle' ? 0.85 : 0.4; ctx.translate(G.phase === 'battle' ? W * 0.2 + 40 + i * 72 : W - 70 - i * 78, G.seaY - 4 + Math.sin(G.t + i) * 1.5); ctx.scale(0.28, 0.28);
     SAILCOL = s.sailCol || '#efe2c0'; for (const sl of m.slots) { ctx.save(); ctx.translate(sl.cx, sl.cy); drawPart(sl.t, sl.w, sl.h, 0); ctx.restore(); } ctx.restore();
   });
   ctx.save(); ctx.translate(hx, hy); ctx.rotate(RM ? 0 : Math.sin(G.t * 0.8 + 1) * 0.01);
@@ -994,30 +998,41 @@ const DAVE = {
   partial: ['She’s missing bits, but she floats. Barely.', 'Half a ship is still a ship. Legally.', 'She’ll sail. Slowly. Embarrassingly.'],
   sink: ['She’s SINKING! That’s coming out of yer rations!', 'Not enough hull, ye fool! Down she goes!', 'I’ve seen sturdier soup!'],
   drop: ['Butterfingers!', 'Don’t DROP it!', 'Did yer brain fall out too?'],
-  over: ['That’s three wrecks wasted. Walk the plank, mystic.']
+  over: ['That’s three strikes. Walk the plank, mystic.'],
+  rivalNew: ['Spyglass! {rival}, power {p}. They’ll be on us in {n} ships. Build me a NAVY!', '{rival} sighted! Power {p}. {n} ships, mystic. Make them count!', 'Sails on the horizon! {rival}, power {p}, here in {n} ships!'],
+  rivalLast: ['Last wreck before {rival} hits us! Every plank counts!', '{rival} is nearly here! This one MATTERS!'],
+  battle: ['Here they come! RUN OUT THE GUNS!', 'Broadsides, ye dogs! FIRE!', 'Hold the line! FIRE!'],
+  win: ['HA! Look at ’em run! Plunder for everyone!', 'Victory! Somebody write this down!', 'THAT is how a navy does it!'],
+  lose: ['They’ve taken the {name}! Blast and barnacles!', 'We lost the {name}! Build better, mystic!']
 };
 let daveTimer = 0;
 function dave(kind, v) {
   const L = DAVE[kind]; let s = L[Math.floor(Math.random() * L.length)];
   v = v || {};
-  s = s.replace(/\{n\}/g, v.n || '').replace(/\{cls\}/g, v.cls || '').replace(/\{name\}/g, v.name || '').replace(/\{piece\}/g, v.piece || '').replace(/\{PIECE\}/g, (v.piece || '').toUpperCase());
+  s = s.replace(/\{n\}/g, v.n || '').replace(/\{cls\}/g, v.cls || '').replace(/\{name\}/g, v.name || '').replace(/\{piece\}/g, v.piece || '').replace(/\{PIECE\}/g, (v.piece || '').toUpperCase()).replace(/\{rival\}/g, v.rival || '').replace(/\{p\}/g, v.p || '');
   daySay(s);
 }
-function daySay(s) { $('daveTxt').textContent = s; $('dave').classList.remove('hide'); daveTimer = 1.6 + s.length * 0.035; G.daveTalk = Math.min(1.4, daveTimer); }
+function daySay(s) { s = s.charAt(0).toUpperCase() + s.slice(1); $('daveTxt').textContent = s; $('dave').classList.remove('hide'); daveTimer = 1.6 + s.length * 0.035; G.daveTalk = Math.min(1.4, daveTimer); }
 function nextWreck() {
   G.paused = false; G.rot = false; resize();
-  const n = F.n, r = Math.random();
-  const cls = n < 2 ? 0 : n < 5 ? (r < 0.7 ? 1 : 0) : n < 9 ? (r < 0.6 ? 2 : 1) : (r < 0.5 ? 3 : 2);
+  const n = F.n;
+  if (!F.plan || !F.plan.length) newCycle();
+  const cls = F.plan.shift();
   const pool = (n === 0 ? DERELICTS : RIVALS.concat(DERELICTS)).filter(x => !F.ships.some(s => s.name === x));
   const name = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 'Wreck No. ' + (n + 1);
   G.job = { cls, name, sailCol: n === 0 ? '#efe2c0' : SAILS[Math.floor(Math.random() * SAILS.length)], intro: 'wreck' };
   G.L = cls; G.order = null; G.orderCD = 5; G.hurried = false; G.lastCount = 99; G.floats = [];
   startLevel();
-  dave('start', { n: Math.ceil(G.storm), cls: SHIPS[cls].toLowerCase(), name });
+  const R = F.rival, left = R.at - F.n;
+  if (F.rivalNew) { F.rivalNew = false; persistFleet2(); dave('rivalNew', { rival: R.name, p: R.power, n: left }); }
+  else if (left === 1) dave('rivalLast', { rival: R.name });
+  else dave('start', { n: Math.ceil(G.storm), cls: SHIPS[cls].toLowerCase(), name });
 }
 function fleetStart2(fresh) {
-  if (!fresh && save.fleet && save.fleet.v === 2) F = JSON.parse(JSON.stringify(save.fleet));
-  else { F = { v: 2, n: 0, ships: [], strikes: 0, power: 0 }; persistFleet2(); }
+  if (!fresh && save.fleet && save.fleet.v === 2) {
+    F = JSON.parse(JSON.stringify(save.fleet));
+    if (!F.rival) { F.cumMax = F.ships.reduce((a, sh) => a + MAXPOW[sh.cls], 0); F.rk = 0; newCycle(); persistFleet2(); } // fleets from before rivals
+  } else { F = { v: 2, n: 0, ships: [], strikes: 0, power: 0, wins: 0, rk: 0, cumMax: 0 }; newCycle(); persistFleet2(); }
   nextWreck();
 }
 function persistFleet2() { save.fleet = F; persist(); }
@@ -1065,7 +1080,7 @@ function updateLaunch(dt) {
   for (const p of G.pieces) { p.y += 20 * dt; p.alpha = Math.max(0, p.alpha - dt); }
   daveBuild(dt);
   if (G.launchT > 2.6) {
-    if (F.strikes >= 3) fleetOver(); else nextWreck();
+    if (F.strikes >= 3) fleetOver(); else if (F.rival && F.n >= F.rival.at) startBattle(); else nextWreck();
   }
 }
 function fleetOver() {
@@ -1074,9 +1089,75 @@ function fleetOver() {
   save.fleet = null; persist();
   dave('over');
   showOverlay('<h2>Walk the plank!</h2><p class="sub">“That’s three wrecks wasted. Over ye go, mystic.”</p>' +
-    '<table><tr><td>Ships in the fleet</td><td>' + ships + '</td></tr><tr><td>Fleet power</td><td>' + pw + '</td></tr><tr><td>Best fleet power</td><td>' + save.fleetBest + '</td></tr></table>' +
+    '<table><tr><td>Ships in the fleet</td><td>' + ships + '</td></tr><tr><td>Rival fleets beaten</td><td>' + (F.wins || 0) + '</td></tr><tr><td>Fleet power</td><td>' + pw + '</td></tr><tr><td>Best fleet power</td><td>' + save.fleetBest + '</td></tr></table>' +
     '<div class="row"><button data-act="newfleet" type="button">Climb back aboard</button><button data-act="title" class="ghost" type="button">Back to the title</button></div>');
 }
+/* ---------- rival fleets: fleet power decides the fight ---------- */
+const ARMADAS = ['the Crimson Armada', 'the Brass Gulls', 'Widow Vane’s Raiders', 'the Salt Kings', 'the Black Tide', 'the Lantern Navy', 'the Grim Regatta', 'the Iron Pelicans'];
+const MAXPOW = [0, 1, 2, 3].map(c => { const sl = makeShip(c).slots.filter(x => x.t !== 'flag' && x.t !== 'nest' && x.t !== 'wheel'); return sl.reduce((a, x) => a + (x.t === 'cannon' ? 3 : x.t === 'sail' || x.t === 'jib' ? 2 : x.t === 'mast' ? 0 : 1), 0); });
+function newCycle() {
+  const k = F.rk || 0, plan = [];
+  for (let i = 0; i < 4; i++) { const n = F.n + i, r = Math.random(); plan.push(n < 2 ? 0 : n < 5 ? (r < 0.7 ? 1 : 0) : n < 9 ? (r < 0.6 ? 2 : 1) : (r < 0.5 ? 3 : 2)); }
+  F.plan = plan; F.cumMax = (F.cumMax || 0) + plan.reduce((a, c) => a + MAXPOW[c], 0);
+  F.rival = { name: ARMADAS[k % ARMADAS.length], power: Math.round(F.cumMax * Math.min(0.72, 0.58 + 0.035 * k)), at: F.n + 4, cls: Math.min(3, 1 + Math.floor(k / 2)), ships: Math.min(5, 2 + k) };
+  F.rivalNew = true;
+}
+function battlePos() {
+  const mine = F.ships.slice(-6).map((s, i) => ({ x: W * 0.2 + 40 + i * 72, y: G.seaY - 4, cls: s.cls, col: s.sailCol }));
+  const R = F.rival, app = Math.max(0, 1 - (G.battleT || 0) / 1.2) * 240;
+  const rival = []; for (let i = 0; i < R.ships; i++) rival.push({ x: W - 60 - i * 68 + app, y: G.seaY - 4, cls: R.cls, col: '#c44b3c' });
+  return { mine, rival };
+}
+function startBattle() {
+  dropAll(); G.phase = 'battle'; G.battleT = 0; G.ls = 0.001; G.resolved = false;
+  const R = F.rival; G.battle = { R, mine: F.power, win: F.power >= R.power };
+  dave('battle'); updateHud();
+}
+function resolveBattle() {
+  G.resolved = true; const B = G.battle, R = B.R;
+  if (B.win) {
+    const loot = Math.max(3, Math.round(R.power * 0.15)); B.loot = loot; F.power += loot; F.wins = (F.wins || 0) + 1;
+    dave('win');
+  } else {
+    F.strikes++; let wi = -1; F.ships.forEach((s, i) => { if (wi < 0 || s.power < F.ships[wi].power) wi = i; });
+    if (wi >= 0) { const P = battlePos(), off = Math.max(0, F.ships.length - 6), at = P.mine[wi - off]; if (at) burst(at.x, at.y - 10, 30, '#c08850', 200, 1, 4, 300); const s = F.ships.splice(wi, 1)[0]; F.power = Math.max(0, F.power - s.power); B.lostName = s.name; }
+    dave('lose', { name: B.lostName || 'last of our pride' });
+  }
+  persistFleet2(); updateHud();
+}
+function updateBattle(dt) {
+  G.battleT += dt; daveBuild(dt);
+  if (!G.resolved && Math.random() < dt * 12) {
+    const P = battlePos(), side = Math.random() < 0.5 && P.mine.length ? P.mine : P.rival, s = side[Math.floor(Math.random() * side.length)];
+    if (s) { burst(s.x + rand(-12, 12), s.y - 8, 6, '#ffb070', 110, 0.4, 3); G.parts.push({ x: s.x + rand(-10, 10), y: s.y - 12, vx: rand(-8, 8), vy: -18, life: 1, max: 1, col: 'rgba(210,210,220,.6)', size: 6, grav: 0, ring: true }); }
+  }
+  if (!G.resolved && G.battleT >= 2.2) resolveBattle();
+  if (G.battleT >= 4.4) { F.rk = (F.rk || 0) + 1; newCycle(); persistFleet2(); if (F.strikes >= 3) fleetOver(); else nextWreck(); }
+}
+function drawSil(p, alpha, sink) {
+  const m = makeShip(p.cls); ctx.save(); ctx.globalAlpha = alpha; ctx.translate(p.x, p.y + (sink || 0)); ctx.rotate((sink || 0) * 0.01); ctx.scale(0.3, 0.3);
+  SAILCOL = p.col; for (const sl of m.slots) { if (sl.t === 'flag' || sl.t === 'nest' || sl.t === 'wheel') continue; ctx.save(); ctx.translate(sl.cx, sl.cy); drawPart(sl.t, sl.w, sl.h, 0); ctx.restore(); } ctx.restore();
+}
+function drawBattle() {
+  if (G.phase !== 'battle') return;
+  const P = battlePos(), B = G.battle, after = G.resolved ? G.battleT - 2.2 : 0;
+  if (!G.landWorld) P.mine.forEach(p => drawSil(p, 0.85, 0));
+  P.rival.forEach(p => drawSil(p, 0.9, B.win && G.resolved ? after * 22 : 0));
+  SAILCOL = (G.job && G.job.sailCol) || '#efe2c0';
+}
+function drawBattleBanner() {
+  if (G.phase !== 'battle') return;
+  const B = G.battle, y = Math.max(90, G.seaY - 170), x = G.landWorld ? W * 0.55 : W / 2;
+  ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 6;
+  const line = (txt, yy, size, col) => { ctx.font = 'bold ' + size + 'px Georgia'; ctx.fillStyle = col; ctx.strokeText(txt, x, yy); ctx.fillText(txt, x, yy); };
+  if (!G.resolved) {
+    line('Your fleet ' + B.mine + '   ⚔   ' + B.R.power, y, 34, '#f3e6c4');
+    line(B.R.name.charAt(0).toUpperCase() + B.R.name.slice(1), y + 30, 18, '#ff9a8a');
+  } else if (B.win) { line('VICTORY!', y, 46, '#ffd27a'); line('+' + B.loot + ' power in plunder', y + 32, 18, '#f3e6c4'); }
+  else { line('DEFEAT', y, 46, '#ff8a6a'); line((B.lostName ? 'They took the ' + B.lostName + ' · ' : '') + 'strike ' + F.strikes + ' of 3', y + 32, 18, '#f3e6c4'); }
+  ctx.restore();
+}
+
 function drawDave(x, y) {
   const talk = G.daveTalk > 0, m = talk ? 2 + Math.abs(Math.sin(G.t * 18)) * 3.5 : 1;
   ctx.save(); ctx.lineJoin = 'round';
@@ -1099,6 +1180,7 @@ const THUMB = (x, y, r) => '<g transform="translate(' + x + ' ' + y + ') rotate(
 const RING = (x, y, c) => '<ellipse cx="' + x + '" cy="' + y + '" rx="17" ry="10" fill="none" stroke="' + c + '" stroke-width="2.5"/>';
 const PLANK = (w) => '<path d="M' + (-w / 2) + ' -9 L' + (w / 2) + ' -9 L' + (w / 2 - 8) + ' 9 L' + (-w / 2 + 8) + ' 9 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="2"/><path d="M' + (-w / 2 + 14) + ' 0 L' + (w / 2 - 30) + ' 1" stroke="rgba(40,20,8,.35)"/>';
 const SEA = id => '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6f7a"/><stop offset="1" stop-color="#06202c"/></linearGradient></defs><rect width="400" height="150" rx="10" fill="url(#' + id + ')"/>';
+const SHIP_ICON = (x, y, c) => '<g transform="translate(' + x + ' ' + y + ')"><path d="M-24 0 L24 0 L17 11 L-17 11 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="1.5"/><rect x="-1.6" y="-34" width="3.2" height="34" fill="#7a4c28"/><path d="M-15 -31 Q0 -33 15 -31 Q19 -18 14 -6 Q0 -8 -13 -6 Q-11 -18 -15 -31 Z" fill="' + c + '" stroke="#2a1a10" stroke-width="1.2"/></g>';
 const TUT = [
   { h: 'Grip', svg: SEA('tuA') +
       '<g class="tu-slide"><g transform="translate(200 62) rotate(-6)" class="tu-glow">' + PLANK(150) + '</g>' +
@@ -1124,7 +1206,15 @@ const TUT = [
       '<text x="262" y="92" font-family="Georgia" font-weight="bold" font-size="17" fill="#ffd27a" class="tu-plus">+4s</text>' +
       '<g transform="translate(248 16)"><rect width="140" height="24" rx="12" fill="#a8322a" stroke="#ff8a6a"/><text x="70" y="16" text-anchor="middle" font-family="Georgia" font-size="12" fill="#fff">Dave’s patience 0:08</text></g>' +
       '<text x="318" y="138" text-anchor="middle" font-family="Georgia" font-size="22" font-weight="bold" fill="#ff8a6a">✗ ✗ ✗</text><text x="318" y="112" text-anchor="middle" font-family="Georgia" font-size="11" fill="#f3e6c4">three strikes: the plank</text>',
-    p: 'Dave’s patience is the clock. When he shouts for a piece it glows gold: place one in time for +4 seconds. When time runs out she launches as she is. Under half a hull, she sinks for a strike. Three strikes and you walk the plank. Purple pieces are haunted: read their labels.' }
+    p: 'Dave’s patience is the clock. When he shouts for a piece it glows gold: place one in time for +4 seconds. When time runs out she launches as she is. Under half a hull, she sinks for a strike. Three strikes and you walk the plank. Purple pieces are haunted: read their labels.' },
+  { h: 'Rival fleets', svg: SEA('tuE') +
+      [[60, 92], [118, 100], [176, 92]].map(([x, y]) => SHIP_ICON(x, y, '#efe2c0')).join('') + [[226, 92], [284, 100], [342, 92]].map(([x, y]) => SHIP_ICON(x, y, '#c44b3c')).join('') +
+      '<text x="118" y="40" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="30" fill="#ffd27a" stroke="#000" stroke-width="1">41</text>' +
+      '<text x="200" y="40" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="24" fill="#f3e6c4">\u2694</text>' +
+      '<text x="284" y="40" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="30" fill="#ff9a8a" stroke="#000" stroke-width="1">26</text>' +
+      '<g class="tu-gold"><circle cx="300" cy="78" r="9" fill="#ffb070"/><circle cx="104" cy="82" r="7" fill="#ffb070"/></g>' +
+      '<text x="200" y="140" text-anchor="middle" font-family="Georgia" font-size="12" fill="#f3e6c4">your fleet power \u00a0vs\u00a0 theirs</text>',
+    p: 'A rival fleet is always on its way: the top bar shows its power and how many ships until it arrives. Then the fleets trade broadsides. If your fleet power is higher, you win plunder. If not, they take your weakest ship and you take a strike. Half-built ships make a weak fleet.' }
 ];
 function showTutorial(i, done) {
   G.tut = { i, done };
@@ -1139,7 +1229,7 @@ function showTutorial(i, done) {
 }
 function tutorialDone() {
   const d = G.tut && G.tut.done; G.tut = null;
-  if (!save.tutSeen) { save.tutSeen = true; persist(); }
+  if (!save.tutSeen || !save.rivalSeen) { save.tutSeen = true; save.rivalSeen = true; persist(); }
   if (d === 'new') fleetStart2(true);
   else if (d === 'continue') fleetStart2(false);
   else if (d === 'resume') { G.paused = false; hideOverlay(); }
@@ -1294,14 +1384,15 @@ function drawBuildScene() {
   const bobY = RM ? 0 : Math.sin(t * 1.2) * 2, rot = (RM ? 0 : Math.sin(t * 0.9) * 0.012) + (isFree() ? G.liveList * 0.12 : 0);
   const HP = heldPieces();
   drawHome(bobY);
-  ctx.save(); if (G.phase === 'launch') { ctx.translate(ship.x + G.lx, ship.y + bobY + G.ly); ctx.rotate(rot + G.lr); ctx.scale(G.ls, G.ls); } else { ctx.translate(ship.x, ship.y + bobY); ctx.rotate(rot); }
+  drawBattle();
+  ctx.save(); if (G.phase === 'launch' || G.phase === 'battle') { ctx.translate(ship.x + G.lx, ship.y + bobY + G.ly); ctx.rotate(rot + G.lr); ctx.scale(G.ls, G.ls); } else { ctx.translate(ship.x, ship.y + bobY); ctx.rotate(rot); }
   if (isFree() && G.free.length) {
     for (const f of G.free) { ctx.save(); ctx.translate(f.cx, f.cy); ctx.rotate(f.a); drawPart(f.t, f.w, f.h, 0); ctx.restore(); }
   } else for (const s of ship.slots) {
     ctx.save(); ctx.translate(s.cx, s.cy);
     const match = !s.filled && HP.some(P => !P.weak && P.t === s.t && Math.abs(P.w - s.w) < 1 && Math.abs(P.h - s.h) < 1);
     if (s.filled || G.phase === 'crash' && G.crashT < 0.9) drawPart(s.t, s.w, s.h, 0);
-    else if (G.phase !== 'launch') { if (match) ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 6); drawPart(s.t, s.w, s.h, match ? 2 : 1); ctx.globalAlpha = 1; }
+    else if (G.phase !== 'launch' && G.phase !== 'battle') { if (match) ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 6); drawPart(s.t, s.w, s.h, match ? 2 : 1); ctx.globalAlpha = 1; }
     ctx.restore();
   }
   ctx.restore();
@@ -1380,6 +1471,7 @@ function drawBuildScene() {
     ctx.fillText('The ' + G.ship.name + ', sailing quietly…', W / 2, G.ship.y - G.ship.mastH - 50); ctx.globalAlpha = 1;
   }
   SAILCOL = '#efe2c0';
+  drawBattleBanner();
   if (G.floats) for (const f of G.floats) { ctx.globalAlpha = Math.min(1, f.life); ctx.font = 'bold 16px Georgia'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.fillStyle = f.gold ? '#ffd27a' : '#d8fffa'; ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y); ctx.globalAlpha = 1; }
   if (storm > 0 && !RM) { ctx.strokeStyle = 'rgba(200,220,240,' + (0.35 * storm) + ')'; ctx.lineWidth = 1.2; ctx.beginPath(); for (let i = 0; i < 70 * storm; i++) { const x = (i * 73.3 + t * 300) % (W + 200) - 100, y = (i * 151.7 + t * 900) % (H + 100) - 50; ctx.moveTo(x, y); ctx.lineTo(x - 6, y + 18); } ctx.stroke(); }
 }
@@ -1469,14 +1561,15 @@ function frame(now) {
     } else if (G.phase === 'build') updateBuild(dt);
     else if (G.phase === 'sail') { (isFleet() ? updateFleetSail : updateSail)(dt); G.lastScene = 'sail'; }
     else if (G.phase === 'launch') updateLaunch(dt);
+    else if (G.phase === 'battle') updateBattle(dt);
     if (G.phase === 'build' && isFleet()) daveBuild(dt);
     if (G.floats) { for (const f of G.floats) { f.y -= 30 * dt; f.life -= dt; } G.floats = G.floats.filter(f => f.life > 0); }
     if (G.phase !== 'build' && G.phase !== 'launch' && daveTimer > 0) { daveTimer -= dt; if (daveTimer <= 0) $('dave').classList.add('hide'); }
-    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch') G.lastScene = 'build';
+    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'launch' || G.phase === 'battle') G.lastScene = 'build';
     for (const r of G.ripples) { r.r += 260 * dt; r.life -= dt; } G.ripples = G.ripples.filter(r => r.life > 0);
     for (const p of G.parts) { p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; } G.parts = G.parts.filter(p => p.life > 0);
     if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('on'); }
-    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'sail' || G.phase === 'launch') updateHud();
+    if (G.phase === 'build' || G.phase === 'crash' || G.phase === 'sail' || G.phase === 'launch' || G.phase === 'battle') updateHud();
   }
   render();
   requestAnimationFrame(frame);
