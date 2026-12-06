@@ -8,7 +8,7 @@ No wordmark, no taglines, no label copy. The domain is the only identifier.
 - **Background** `#FAFAF8` · **Text** `#1A1A1A` · **Secondary** `#6B6B6B` · **Hairlines** `#E4E4E0`
 - **No accent colour.** Links are underlined text in the text colour.
 - **Type:** system font stack only. Body 16px/1.55. Project names 20px semibold. Row metadata 13px secondary.
-- **Layout:** single centred column, max 640px, generous whitespace. Two sections — "Games" first, then "Projects" — each a 13px secondary heading over rows divided by hairlines. Games holds the playable games (Cubicle, then Jaryd's Last Day, then Rewind Zoo); Projects holds CafePass, Shaman Starman, and Trolley.
+- **Layout:** single centred column, max 640px, generous whitespace. Two sections — "Games" first, then "Projects" — each a 13px secondary heading over rows divided by hairlines. Games holds the playable games (Cubicle, then Jaryd's Last Day, then Rewind Zoo, then Invasion, then Mind Over Mast); Projects holds CafePass, Shaman Starman, and Trolley.
 - **Motion:** expand/collapse only (native `<details>`). Nothing else moves.
 - **Copy:** plain and factual. A row is: name · type · one factual line.
 
@@ -42,6 +42,11 @@ Current panels:
   stripes, a combo pill and chain-coloured tiles (sun, aqua, pink, mint, gold, striped mystery
   crate, dashed balloon). Rounded system fonts stand in for Lilita One and Fredoka (no
   external fonts in the shell). Sun-yellow chunky CTA through to `rewind-zoo.html`.
+- **Mind Over Mast** (`.mom`): dusk-sea skin lifted from the game — night-to-sunset sky `#1b1640`→`#d9825a`
+  over teal sea `#1f6f7a`, an inline SVG scene of Captain Dave (red coat `#9c2b23`, tricorn) and the hooded
+  psychic on the flagship, a dashed mind-teal `#9ef0e6` outline of the wreck being rebuilt and a glowing held
+  plank, Dave's parchment `#f3e6c4` speech bubble, teal-outlined chips and a gold `#e0b04a` pill CTA through to
+  `mind-over-mast.html`. Georgia throughout, as in the game.
 - **CafePass** (`.cafepass`): warm coffee palette lifted from the product — cream sheet
   `#F4EFE6`, dark ink `#1A1410` header with gold `#C9A876` accents, Georgia serif for
   drink names, sans for UI chrome. Shows the "usual order" card, feature badges, and a
