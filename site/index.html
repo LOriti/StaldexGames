@@ -493,6 +493,20 @@
   .trolley .tr-cta:hover, .trolley .tr-cta:focus-visible { background: var(--tr-acid-deep); }
   .trolley .tr-cta .meta { display: block; font-weight: 400; text-transform: none; letter-spacing: .02em; color: rgba(13,15,12,0.7); margin-top: 2px; font-size: 10px; }
   .trolley a:focus-visible { outline: 2px solid var(--tr-acid); outline-offset: 2px; }
+
+  /* ============ MIND OVER MAST ============ */
+  .mom { --mom-ink:#24170e; --mom-parch:#f3e6c4; --mom-gold:#e0b04a; --mom-mind:#9ef0e6; --mom-red:#9c2b23; background:linear-gradient(#17123a,#0b2b3a); color:var(--mom-parch); border-radius:14px; padding:12px; font-family:Georgia,'Times New Roman',serif; }
+  .mom .mom-stage { position:relative; }
+  .mom .mom-scene { display:block; width:100%; height:auto; border-radius:10px; }
+  .mom .mom-bubble { position:absolute; left:31%; top:6%; max-width:62%; background:var(--mom-parch); color:var(--mom-ink); border:2px solid var(--mom-ink); border-radius:10px; padding:4px 9px 5px; font-weight:700; font-size:13px; line-height:1.25; box-shadow:0 3px 10px rgba(0,0,0,.35); }
+  .mom .mom-bubble b { display:block; font-size:10px; letter-spacing:.3px; color:var(--mom-red); }
+  .mom .mom-chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 12px; }
+  .mom .mom-chips span { border:1px solid rgba(158,240,230,.35); border-radius:999px; padding:3px 9px; font-size:11.5px; color:#cfe9e4; }
+  .mom .mom-cta { display:block; text-align:center; background:var(--mom-gold); color:var(--mom-ink); border:2px solid var(--mom-ink); border-radius:999px; padding:10px 12px; font-weight:700; font-size:17px; text-decoration:none; }
+  .mom .mom-cta:hover { filter:brightness(1.06); }
+  .mom .mom-cta .meta { display:block; font-weight:400; font-size:11px; opacity:.8; }
+  .mom a:focus-visible { outline:3px solid var(--mom-mind); outline-offset:3px; }
+  @media (max-width:380px) { .mom .mom-bubble { font-size:11.5px; left:28%; } }
 </style>
 </head>
 <body>
@@ -504,7 +518,7 @@
     <h1 class="site-title">Staldex</h1>
     <p class="site-intro">Small software with a point of view. Some useful, some playable, all properly built.</p>
     <nav class="site-index" aria-label="Page sections">
-      <a href="#games">3 games</a>
+      <a href="#games">5 games</a>
       <a href="#projects">3 projects</a>
     </nav>
   </header>
@@ -681,6 +695,58 @@
           <span class="iv-chip">10-minute runs</span><span class="iv-chip">15 projects</span><span class="iv-chip">6 threats, 3 real</span><span class="iv-chip">War council</span><span class="iv-chip">Watch for Traitors</span>
         </div>
         <a class="iv-cta" href="./invasion.html">🛰 Play Invasion<span class="meta">free · runs in this browser · best on a phone</span></a>
+      </div>
+    </div>
+  </details>
+
+  <!-- ============ MIND OVER MAST ============ -->
+  <details class="project" id="mind-over-mast">
+    <summary class="row">
+      <span class="row-name">Mind Over Mast</span>
+      <span class="row-meta">Game · browser <span class="chev">＋</span></span>
+    </summary>
+    <p class="row-line">You're the psychic aboard Captain Dave's flagship. Rebuild wreck after wreck with your mind, and two thumbs, before Dave runs out of patience.</p>
+
+    <div class="panel">
+      <div class="mom">
+        <div class="mom-stage">
+          <svg class="mom-scene" viewBox="0 0 320 150" role="img" aria-label="Captain Dave shouts from his flagship while a psychic rebuilds a wreck beside it">
+            <defs>
+              <linearGradient id="momSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1640"/><stop offset="1" stop-color="#d9825a"/></linearGradient>
+              <linearGradient id="momSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6f7a"/><stop offset="1" stop-color="#06202c"/></linearGradient>
+            </defs>
+            <rect width="320" height="94" fill="url(#momSky)"/>
+            <circle cx="262" cy="80" r="13" fill="#ffd38a"/>
+            <g fill="none" stroke="#9ef0e6" stroke-width="1.3" stroke-dasharray="4 3" opacity=".7">
+              <path d="M172 86 L268 86 L260 101 L180 101 Z"/><path d="M222 86 V30"/><path d="M196 36 Q222 32 248 36 Q254 54 246 72 Q222 69 199 72 Q203 54 196 36 Z"/>
+            </g>
+            <path d="M172 86 L268 86 L265 93 L175 93 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="1.2"/>
+            <rect y="92" width="320" height="58" fill="url(#momSea)"/>
+            <path d="M0 93 Q20 90 40 93 T80 93 T120 93 T160 93 T200 93 T240 93 T280 93 T320 93" fill="none" stroke="#dcf6f4" stroke-opacity=".45" stroke-width="1.5"/>
+            <path d="M0 84 L96 84 L86 104 L0 104 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="1.4"/>
+            <path d="M0 80 H98" stroke="#5a3418" stroke-width="2.5"/>
+            <rect x="32" y="14" width="5" height="70" fill="#7a4c28" stroke="#2a1a10" stroke-width="1"/>
+            <path d="M10 24 Q36 20 62 24 Q69 46 60 68 Q36 64 13 68 Q17 46 10 24 Z" fill="#efe2c0" stroke="#2a1a10" stroke-width="1.2"/>
+            <rect x="7" y="20" width="58" height="4" rx="2" fill="#5a3a20"/>
+            <g><rect x="66" y="74" width="2.5" height="7" fill="#1d1a22"/><rect x="70.5" y="74" width="2.5" height="7" fill="#1d1a22"/>
+              <rect x="63" y="60" width="13" height="15" rx="3" fill="#9c2b23" stroke="#3b0f0b" stroke-width=".8"/>
+              <path d="M75 63 L86 55" stroke="#9c2b23" stroke-width="3.2" stroke-linecap="round"/>
+              <circle cx="70" cy="55" r="5" fill="#e0b48a"/><path d="M65.5 55 Q70 66 74.5 55 Z" fill="#3a2a1c"/><ellipse cx="71.5" cy="58" rx="1.6" ry="1.4" fill="#2a0d0a"/>
+              <path d="M61 51 Q70 46 79 51 L75 44 Q70 40 65 44 Z" fill="#16131a" stroke="#e0b04a" stroke-width=".8"/></g>
+            <g><path d="M83 81 Q86 69 88 63 L92 63 Q94 70 97 81 Z" fill="#2a1f3d" stroke="#120c1c" stroke-width=".8"/><circle cx="90" cy="59" r="4.6" fill="#2a1f3d"/>
+              <rect x="90.5" y="58" width="1.4" height="1.4" fill="#d8fffa"/><rect x="93" y="58" width="1.4" height="1.4" fill="#d8fffa"/></g>
+            <path d="M93 59 Q150 70 196 112" fill="none" stroke="#9ef0e6" stroke-width="1.2" stroke-dasharray="2 4" opacity=".7"/>
+            <g transform="translate(205 112) rotate(-14)"><path d="M-36 -6 L36 -6 L31 6 L-31 6 Z" fill="#8b5a33" stroke="#9ef0e6" stroke-width="1.6"/></g>
+            <g transform="translate(118 128) rotate(18)"><path d="M-30 -5 L30 -5 L26 5 L-26 5 Z" fill="#8b5a33" stroke="#2a1a10" stroke-width="1"/></g>
+            <g transform="translate(290 126) rotate(-28)"><path d="M-17 -15 Q0 -18 17 -15 Q21 0 16 15 Q0 12 -15 15 Q-12 0 -17 -15 Z" fill="#efe2c0" stroke="#2a1a10" stroke-width="1"/></g>
+            <g transform="translate(160 140) rotate(80)"><rect x="-3" y="-30" width="6" height="60" rx="2" fill="#7a4c28" stroke="#c48cff" stroke-width="1.4"/></g>
+          </svg>
+          <div class="mom-bubble"><b>Captain Dave</b>Twenty-six seconds, mystic. Not one more!</div>
+        </div>
+        <div class="mom-chips" aria-hidden="true">
+          <span>Two-thumb building</span><span>Captain Dave shouting</span><span>Haunted wrecks</span><span>Three strikes</span><span>4 ways to play</span>
+        </div>
+        <a class="mom-cta" href="./mind-over-mast.html">⚓ Play Mind Over Mast<span class="meta">free · runs in this browser · best on a phone</span></a>
       </div>
     </div>
   </details>
